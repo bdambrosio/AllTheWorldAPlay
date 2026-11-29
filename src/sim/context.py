@@ -2365,7 +2365,7 @@ In writing this act:
                                  "act_central_narrative": act_central_narrative, 
                                  "central_dramatic_question": self.central_narrative,
                                  "act_directives": act_directives,
-                                 "location_field": stage.LOCATION_FIELD, "scene_guidance": stage.SCENE_GUIDANCE,
+                                 "location_field": stage.LOCATION_FIELD, "scene_guidance": stage.scene_guidance(),
                                  "places": stage.gazetteer(self) + stage.supporting_note(self),
                                  "previous_act_post_state": previous_act_post_state or 'This is the first act: nothing has been played yet.',
                                  "previous_acts": self.screenplay.so_far() or 'None: this is the first act.',

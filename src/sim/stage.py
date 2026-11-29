@@ -64,6 +64,26 @@ What bodies do in a scene is whatever a person could really do there with their 
 Trust, forgiveness, love or an alliance is never an ending merely declared ("says she trusts him"). It is shown by what it costs: telling something that exposes the teller, giving up a position held until now, or letting go of a way out (staying when one could leave, letting the other lead or keep the watch). A thing handed over counts only when it is a thing the world holds.
 A confrontation ends, in that scene, with something given, taken, found out or refused for good. It never ends with the question put off ("deferred", "later", "tomorrow", "on the road", "not dropped"): what a character will not give is refused there, and the next scene goes on from the refusal, not back to the question."""
 
+# Under ATWAP_GUIDANCE=off (sim/resolver.py world_guidance) these lines of SCENE_GUIDANCE are left out: what becomes of
+# bodies and deeds (world guidance) and how scenes are to be made (craft), both written by Claude, not given by the
+# author. Keyed by each line's opening words.
+SCENE_WORLD = ("A scene's set-up and ending do not say what becomes of bodies", 'What bodies do in a scene is whatever')
+SCENE_CRAFT = ('Not every scene is a confrontation', "A character's goal in a scene is something to get", 'No scene is made only of people keeping',
+               'The scene in which two people first speak', 'Trust, forgiveness, love or an alliance', 'A confrontation ends, in that scene')
+
+
+def scene_guidance():
+    """SCENE_GUIDANCE, without its world and craft lines when ATWAP_GUIDANCE is off."""
+    from sim import resolver
+    if resolver.world_guidance():
+        return SCENE_GUIDANCE
+    lines = SCENE_GUIDANCE.split('\n')
+    keys = SCENE_WORLD + SCENE_CRAFT
+    for k in keys:
+        assert any(l.startswith(k) for l in lines), f'scene guidance line not found: {k}'
+    return '\n'.join(l for l in lines if not l.startswith(keys))
+
+
 
 def here(character):
     return world.at(character)
