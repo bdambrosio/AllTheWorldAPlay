@@ -187,7 +187,7 @@ class Body:
     flags: set = field(default_factory=set)         # 'dressed', 'suited', ... set by actions
     sheltered: bool = False
     cfg: dict = field(default_factory=dict, repr=False)
-    bearing: list = field(default_factory=list)     # 'sitting', 'holding the arm of Joe': this scene's (shared actions)
+    bearing: list = field(default_factory=list)     # 'sitting', 'touching Joe': this scene's (resolver posture, touches)
 
     def bind(self, context, holder):
         """From now on what this body holds is kept in the stage's ledger (sim/ledger.py)."""
@@ -758,23 +758,10 @@ def _prop_do(context, character, kind, item, other):
     return fact
 
 
-# ---------------------------------------------------------------------- shared stage actions
-# What a body can do anywhere (plays/scenarios/shared.py): gestures, which change nothing, and
-# posture, position and contact, which last until the doer moves or the scene ends. They are
-# kept on the context (poses, between) and worded onto each body (Body.bearing), so that every
-# prompt that shows a body shows how it is arranged. (A deed that was none of the world's
-# actions was the narrator's to tell, and whatever it told became so: a shirt came off, could
-# not then be handed over because the world held no shirt, and was told as vanished.)
-def shared_actions(context):
-    """The shared actions this world takes: all of them unless it says otherwise."""
-    cfg = config(context)
-    if not cfg or cfg.get('shared') is False:
-        return []
-    from plays.scenarios import shared
-    skip = {a['name'].lower() for a in cfg.get('actions', [])} | {w.lower() for w in cfg.get('without', ())}
-    return [a for a in shared.actions if a['name'].lower() not in skip]
-
-
+# ---------------------------------------------------------------------- how bodies are arranged
+# Posture and touch, as a ruling gives them (resolver: posture, touches), last until the doer moves
+# or the scene ends. They are kept on the context (poses, between) and worded onto each body
+# (Body.bearing), so that every prompt that shows a body shows how it is arranged.
 def _arrangement(context):
     return context.poses, context.between
 
@@ -829,82 +816,6 @@ def unpose(context, character=None):
         between[:] = [e for e in between if character.name not in (e[0], e[2])]
         states[:] = [s for s in states if not (s['placed'] and s['who'] == character.name)]   # how it was placed there is over
     _bear(context)
-
-
-def shared_offers(character):
-    """{label: (action, other, item)}: the shared actions the character could do now."""
-    context, body = character.context, getattr(character, 'body', None)
-    acts = shared_actions(context) if context else []
-    if not acts or body is None:
-        return {}
-    poses, between = _arrangement(context)
-    me = character.name
-    near = [o for o, d in _present(character) if _with(character, o) and getattr(o, 'body', None) is not None]
-    out = {}
-    for action in acts:
-        if action.get('target') == 'character':
-            for other in near:
-                if action.get('clears') and not any(k == 'contact' and {a, b} == {me, other.name} for a, _, b, k in between):
-                    continue   # nothing to let go of
-                if action.get('item'):
-                    for item in dict.fromkeys(body.inventory):
-                        out[f"{action['name']} {item}@{other.name}"] = (action, other, item)
-                else:
-                    out[f"{action['name']}@{other.name}"] = (action, other, None)
-        elif action.get('item'):
-            for item in dict.fromkeys(body.inventory):
-                out[f"{action['name']} {item}"] = (action, None, item)
-        elif action.get('clears'):
-            if me in poses:
-                out[action['name']] = (action, None, None)
-        elif poses.get(me) != action.get('sets') or action['kind'] == 'gesture':
-            out[action['name']] = (action, None, None)
-    return out
-
-
-def shared_line(character):
-    """The shared actions as one standing line for an act prompt: the names once, not one entry
-    for each person (the list of what can be done here is cut at fourteen)."""
-    offers = shared_offers(character)
-    return ''   # no standing list of what a body can do anywhere: a deed is told in words
-    alone = list(dict.fromkeys(a['name'] + (' <a thing you hold>' if a.get('item') else '') for a, other, _ in offers.values() if other is None))
-    toward = list(dict.fromkeys(a['name'] + (' <a thing you hold>' if a.get('item') else '') for a, other, _ in offers.values() if other is not None))
-    who = list(dict.fromkeys(other.name for _, other, _ in offers.values() if other is not None))
-    line = 'Anywhere, you can also: ' + '; '.join(alone)
-    if toward:
-        line += f". With someone in reach ({', '.join(who)}), as 'name@who': " + '; '.join(toward)
-    return line + '.'
-
-
-def _shared_do(context, character, action, other, item):
-    """Do a shared action: nothing for a gesture; the arrangement for the rest. Returns the fact
-    line for the record ('' for a gesture: the actor's own words are all there is to it)."""
-    poses, between = _arrangement(context)
-    me, kind = character.name, action['kind']
-    fact = _fmt(action['fact'], actor=me, item=item or '') if action.get('fact') else ''
-    if kind == 'posture':
-        if action.get('clears'):
-            poses.pop(me, None)
-            fact = f'{me} stands up.'
-        else:
-            poses[me] = action['sets']
-            fact = f"{me} is {action['sets']}."
-    elif kind == 'position':
-        poses.pop(me, None)   # it takes being on one's feet
-        between[:] = [e for e in between if not (e[0] == me and e[3] == 'position')] + [(me, action['sets'], other.name, 'position')]
-        fact = f"{me} is {action['sets']} {other.name}."
-    elif kind == 'contact':
-        if action.get('clears'):
-            between[:] = [e for e in between if not (e[3] == 'contact' and {e[0], e[2]} == {me, other.name})]
-            fact = f'{me} and {other.name} are no longer touching.'
-        else:
-            between[:] = [e for e in between if not (e[0] == me and e[2] == other.name and e[3] == 'contact')] + [(me, action['sets'], other.name, 'contact')]
-            fact = f"{me} is {action['sets']} {other.name}."
-    _bear(context)
-    _record(character, {'name': action['name'], 'category': 'stage'}, fact or f"{me}: {action['name']}.", 'model', applied=True,
-            target=other.name if other is not None else None)
-    trace.event('shared_deed', character=me, action=action['name'], sort=kind, other=other.name if other is not None else None, item=item)
-    return fact
 
 
 def _give_label(cfg, item, to_name):

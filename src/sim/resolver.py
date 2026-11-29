@@ -691,13 +691,17 @@ def apply(context, character, act):
             # keeper says what kind of thing it is and how it behaves in time, where that matters
             # (a fire); a thing it does not model is simply there
             kept = keeper.consider(context, character, act.action) if ablation.enabled('keeper') else {'can': False}
+            if kept.get('law'):   # the keeper's laws would not have this deed: the ruling stands, and it is logged
+                errors.log('keeper.consider', 'ruling against keeper law', doer=me, thing=str(e['new']), deed=act.action[:200], keeper=kept['why'][:200])
+            elif kept.get('unread') is not None:
+                errors.log('keeper.consider', 'keeper answer unreadable', doer=me, thing=str(e['new']), reply=kept['unread'])
             fact, done = keeper.perform(context, character, act.action) if kept.get('can') else ('', False)
             if not done:   # it is here, as the ruling has it; a later effect of the deed puts it in a hand
                 # fixed: a part of the place that a deed puts one way or another (how it is, is then its state, which takes the
                 # place of the last: as traces, a door 'bolted' and 'unbolted, open' stood side by side for eight rulings)
                 survival.add_thing(context, str(e['new']), at=stage.here(character), fixed=e.get('fixed') is True)
                 if fact:   # the keeper's model would not have it so: the ruling stands, and the keeper's sentence is not told
-                    errors.log('keeper.perform', 'model against the ruling', doer=me, thing=str(e['new']), keeper=fact[:200])
+                    errors.log('keeper.perform', 'ruling against keeper model', doer=me, thing=str(e['new']), keeper=fact[:200])
             if str(e.get('was_absent') or '').strip():   # what was found not to be here is here now, by this deed (sim/ruling.py)
                 ruling.there_again(context, e['was_absent'], at=stage.here(character))
             elif fact and done:

@@ -13,6 +13,11 @@ and the models made so far. The keeper answers with
   what the deed does, in those terms
   or that it cannot happen in this world, and why, or what is lacking
 
+The keeper refuses nothing. It is asked only after the ruling has the deed done (resolver: a new
+thing), and the ruling stands: where the keeper's laws or its models would not have it so (it
+cannot happen, something it needs is not at hand, its chance went against it), that is written to
+the run's error log (sim/errors.py) and the thing is there as the ruling has it.
+
 The model is kept for the performance (context.models) and no longer: nothing is remembered
 from one performance to another. From then on code applies it: the changes a thing
 allows in the state it is in are offered beside the world's actions (offers), done without a
@@ -21,7 +26,7 @@ beyond a model extends it.
 
 What is fixed is a few laws given to the keeper every time (LAWS), and what code holds of them:
 what a deed uses up must be on the stage, time is spent, and a model already kept is added to,
-never rewritten.
+never rewritten. A ruling that goes against them is logged, not undone.
 
 Not yet played: tried on recorded and invented deeds only (logs/review-20261119/physical).
 """
@@ -273,11 +278,12 @@ def consider(context, character, deed):
     found = json_reply.parse(reply)
     if not isinstance(found, dict):
         trace.event('check_unreadable', of='keeper', reply=(reply or '')[:300])
-        return asked.setdefault(key, {'can': False, 'why': 'no action here covers it', 'does': []})
+        return asked.setdefault(key, {'can': False, 'why': 'no action here covers it', 'does': [], 'unread': (reply or '')[:300]})
     lacking = _words(found.get('lacking'))
     if not found.get('can'):
         why = str(found.get('why') or '').strip() or 'it cannot be done here'
-        out = {'can': False, 'why': why + (f" (lacking: {', '.join(lacking)})" if lacking and not any(l.lower() in why.lower() for l in lacking) else ''), 'does': []}
+        out = {'can': False, 'why': why + (f" (lacking: {', '.join(lacking)})" if lacking and not any(l.lower() in why.lower() for l in lacking) else ''), 'does': [],
+               'law': True}   # the keeper's laws would not have it: logged by the caller, the ruling stands
     else:
         keep(context, found.get('models'))
         does = [({'action': ' '.join(str(d['action']).split())} if d.get('action') else
@@ -415,13 +421,3 @@ def perform(context, character, deed):
         return f"{character.name} tries it, and nothing comes of it: things are as they were.", False
     return ' '.join(facts), came_off
 
-
-def do_offer(context, character, label):
-    """A change the judge placed from offers(): done by code, no keeper call."""
-    found = next((v for k, v in offers(character).items() if k.lower() == label.lower()), None)
-    if not found:
-        return None, False
-    thing, change = found
-    fact, done = _apply(context, character, thing, change)
-    trace.event('thing_changed', character=character.name, thing=thing['name'], by=change['by'], done=done, state=thing.get('state'))
-    return fact, done

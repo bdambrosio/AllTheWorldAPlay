@@ -3374,8 +3374,6 @@ End your response with:
         known = survival.stands_note(self.context, reader=self)
         if known:   # what this person knows to stand: settled between people, or so behind the play
             parts.append('What stands, as you know it:\n' + known)
-        if survival.shared_line(self):
-            parts.append(survival.shared_line(self))
         kept = keeper.offer_lines(self) if body is not None else []
         if kept:   # what the things here allow, as this world has come to model them (sim/keeper.py)
             parts.append('With the things here you could also, as a Do: ' + '; '.join(kept))
