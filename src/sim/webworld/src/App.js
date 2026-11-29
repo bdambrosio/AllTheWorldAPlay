@@ -257,8 +257,14 @@ function App() {
     return () => websocket.current?.close();
   }, []);
 
+  // The log follows new lines only while it is scrolled to the bottom: scrolled back to read, it stays put
+  const logAtBottom = useRef(true);
+  const onLogScroll = () => {
+    const el = logRef.current;
+    if (el) logAtBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+  };
   useEffect(() => {
-    if (logRef.current) {
+    if (logRef.current && logAtBottom.current) {
       logRef.current.scrollTop = logRef.current.scrollHeight;
     }
   }, [logText]);
@@ -518,7 +524,7 @@ function App() {
                 {worldState?.show || ''}
               </div>
             </div>
-            <div className="log-area" ref={logRef}>
+            <div className="log-area" ref={logRef} onScroll={onLogScroll}>
               {logText}
             </div>
           </div>

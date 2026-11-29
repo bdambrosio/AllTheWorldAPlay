@@ -344,7 +344,13 @@ def attach(context, character, deed, name):
     model would have otherwise (a need not at hand, a chance gone against it), for the caller to log; '' when none."""
     thing = _find(context, character, name)
     entries = (context.__dict__.get('_kept_deeds', {}).get((character.name, deed)) or {}).get('does', [])
-    d = next((d for d in entries if not d.get('action') and d.get('kind') in models(context)), None)
+    # the keeper's entry for this thing: by its name or its kind, as _find matches a thing on the stage (a deed that
+    # made heel prints in the moss was given the spring's model, the deed's first entry, and the prints 'flowing':
+    # lost-20261129-125339). None names it: the thing stays as the ruling made it, without a model.
+    low = (thing or {}).get('name', name).lower()
+    same = lambda w: bool(w) and (w == low or w in low or low in w)
+    d = next((d for d in entries if not d.get('action') and d.get('kind') in models(context)
+              and (same(str(d.get('thing') or '').lower()) or same(str(d.get('kind') or '').lower()))), None)
     if thing is None or d is None:
         return ''
     model = models(context)[d['kind']]
