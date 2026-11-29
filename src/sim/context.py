@@ -303,7 +303,6 @@ class Context():
                           'changes': [f"{c['by']}: {c['from'] or 'any'} to {c['to']}" + (f", uses up {', '.join(c['uses_up'])}" if c['uses_up'] else '')
                                       + (f", {c['minutes']} min" if c['minutes'] else '') + (f", chance {c['chance']:g}" if c['chance'] < 1 else '') for c in m['changes']],
                           'in_time': [f"{t['from']} to {t['to']} after {t['after_minutes']} min" for t in m['in_time']],
-                          'effects': [f"while {e['while']}: {e['does']} {e['on']}" for e in m['effects']],
                           'making': (f"{m.get('minutes', 0)} min" + (f", chance {m.get('chance', 1.0):g}" if m.get('chance', 1.0) < 1 else ''))}
                          for m in keeper.models(self).values()]
         scene = self.current_scene
