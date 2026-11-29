@@ -85,18 +85,18 @@ Answer in JSON only:
      {{"thing": "<exact name>", "gone": "<how it leaves the play: eaten, drunk, burnt, sold to the dealer>"}},
      {{"stands": "<what is now settled, one plain sentence with the day>", "about": ["<each person it concerns, by name>"], "ends": "<a sentence under What stands that this ends, word for word; else empty>"}},
      {{"sent": "<the words sent>", "to": "<the person they reach, by name, wherever they are>", "by": "<the means>"}},
-     {{"chance": "<how likely it goes as the doer means: rare, unlikely, as likely as not, likely or almost certain>", "if_so": [<the effects if it does, in these same forms>], "so_page": "<what is then seen, one short sentence>", "if_not": [<the effects if it does not>], "not_page": "<what is then seen>"}},
+     {{"chance": "<how likely it goes as the doer means: rare, unlikely, as likely as not, likely or almost certain>", "if_so": [<the effects if it does, in these same forms>], "so_page": "<how it then ends, one short sentence that goes on from the page>", "if_not": [<the effects if it does not>], "not_page": "<how it then ends, likewise>"}},
      {{"found": "<a thing listed as hidden here, by its exact name, that a search brings to light>"}},
-     {{"who": "<a person here, by name>", "state": "<how the deed leaves that person, to the eye, as it now is, two to six words>", "placed": <true when it is how or where the person is placed here (up on the rock, behind the shelves), over when they move off; false when it is on the body or clothes and goes with them>, "ends": "<a state the stage shows on that person that this undoes or takes the place of, word for word; else empty>"}},
+     {{"who": "<a person here, by name>", "state": "<how the deed leaves that person, to the eye, as it now is, two to six words>", "placed": <true when it is how or where the person is placed here (up on a ledge, out of sight behind something), over when they move off; false when it is on the body or clothes and goes with them>, "ends": "<a state the stage shows on that person that this undoes or takes the place of, word for word; else empty>"}},
      {{"who": "{name}", "posture": "<standing, sitting, kneeling, lying down>"}},
      {{"who": "{name}", "touches": "<the person touched>", "how": "<two to four words>"}},
      {{"mark": "<a trace the deed adds to the place itself and that stays (what is cut, pressed, spilt, scraped, strewn or moved aside there), as it now is, two to six words. A touch, a footstep, a thing looked at leaves none; and what can be put back by doing the opposite is no mark but a thing with a state>", "ends": "<a trace the stage lists here that this undoes or takes the place of, word for word; else empty>"}},
      {{"place": "<a place this deed reaches or makes, which the stage does not name, two or three plain words>", "kind": "<what kind of place, one or two words>", "at": "<the named place it is inside or beside, by its exact name>", "inside": true or false, "metres": <how far from that place, when beside it>, "enclosed": true or false}},
      {{"who": "{name}", "goes": "<a place named on the stage (one a few steps off is stepped over to, and the scene goes on), a place this deed has made, or the words out of the scene>", "with": ["<those {name} asks along>"]}},
-     {{"new": "<a thing now made or picked, or taken up from what this place plainly has or what the doer has on; or a part of the place whose state this deed changes and the stage does not list yet; never from what another person holds>", "from": "<the place, the person, or the things here, it comes from>", "fixed": <true when it is part of the place and cannot be carried off; else false>, "was_absent": "<what the stage lists as found not to be here that this deed has now made, word for word; else empty>"}},
-     {{"absent": "<a thing, mark or trace of the place itself (on the ground, a wall or a tree, lying or standing here) that this deed looked for or reached for here and did not find, two to six words (a boot print by the cap; a stack of firewood). Not for what a person does or does not hold, wear or have on them, which the stage shows already; not for a thing another person holds, or a thing somewhere else>"}}],
+     {{"new": "<a thing now made or picked, or taken up from what this place plainly has or what the doer has on; or a part of the place whose state this deed changes and the stage does not list yet; never from what another person holds>", "from": "<the place, the person, or the things here, it comes from>", "to": "<the person who holds it now, by name, when it comes into someone's hands; else here>", "fixed": <true when it is part of the place and cannot be carried off; else false>, "was_absent": "<what the stage lists as found not to be here that this deed has now made, word for word; else empty>"}},
+     {{"absent": "<a thing, mark or trace of the place itself (on the ground, a wall or a tree, lying or standing here) that this deed looked for or reached for here and did not find, two to six words (a mark on the ground; a thing on a shelf). Not for what a person does or does not hold, wear or have on them, which the stage shows already; not for a thing another person holds, or a thing somewhere else>"}}],
   "minutes": <about how long the deed takes; 0 for a moment>,
-  "page": "<what the audience sees happen: {name}'s deed in the third person and present tense, as it comes off or as it is tried and does not (Joe crouches by the cap and finds only bare soil), only what is done, naming nothing which is not here, no words spoken, 30 words at most>"}}
+  "page": "<what the audience sees happen: {name}'s deed in the third person and present tense, as it comes off or as it is tried and does not (she runs a hand along the shelf and finds nothing), only what is done, naming nothing which is not here, no words spoken, 30 words at most; where a chance entry settles how the deed ends, the page stops at the try, and so_page and not_page tell the end>"}}
 </end>"""
 
 # A ruling that named a thing the stage does not list was sent back with the bare fact, named the same thing again, and
@@ -121,6 +121,30 @@ def made_under(effects):
         if isinstance(e, dict) and e.get('new') and str(e.get('thing') or '').strip():
             e['new'] = str(e.pop('thing')).strip()
     return effects
+
+
+def as_fixtures(context, effects):
+    """A place the stage lists that is also a thing people handle (a closet, a bed, a coffee maker) is named by its id
+    when a deed opens, fills or switches it: the stage holds no state for a place, so the answer made a thing of the
+    same name, a second closet beside Closet1 (logs/review-20261129/outsample). Fit, not judgement: a thing entry or a
+    new entry whose name is a listed place's id is the fixture of that place, named by its kind ('closet'), fixed; a
+    place entry whose name is a listed place's id is that place already, and is left out (a goes entry to it stands)."""
+    out, named = [], {}
+    for e in effects:
+        if not isinstance(e, dict):
+            out.append(e)
+            continue
+        for key in ('new', 'thing'):
+            place = world.called(context, e.get(key)) if e.get(key) else None
+            if place is not None and str(e[key]).strip().lower() == place.id.lower():
+                plain = named.setdefault(place.id, ' '.join(re.findall(r'[A-Za-z]+', place.kind.replace('_', ' '))).lower() or 'fixture')
+                e = {**e, key: plain}
+                if key == 'new':
+                    e['fixed'] = True
+        if e.get('place') and (p := world.called(context, e['place'])) is not None and str(e['place']).strip().lower() == p.id.lower():
+            continue
+        out.append(e)
+    return out
 
 
 def again_note(wrong):
@@ -204,6 +228,8 @@ def faults(context, character, found, made=()):
             pass   # what the deed did not find here: nothing it names has to be there
         elif e.get('new'):
             made.add(_low(e['new']))
+            if e.get('to') and _low(e['to']) != 'here' and _person(context, character, e['to']) is None:
+                out.append(f"nobody called '{e['to']}' is here")
         elif e.get('stands'):
             if len(str(e['stands']).split()) < 3:
                 out.append('what stands is said in a sentence')
@@ -292,7 +318,7 @@ def _ask(context, character, act, note=''):
     reply = context.llm.ask({}, [UserMessage(content=prompt)], tag='stage.resolve_deed', temp=0.2, stops=['</end>'], max_tokens=700)
     found = json_reply.parse(reply) if reply else None
     if isinstance(found, dict) and isinstance(found.get('effects'), list):
-        made_under(found['effects'])
+        found['effects'] = as_fixtures(context, made_under(found['effects']))
     return found if isinstance(found, dict) and ('effects' in found or 'page' in found) else None
 
 
@@ -408,7 +434,7 @@ How this world works:""" + _act_guidance + """
 """ + LINE_FINDINGS + """
 
 Answer in JSON only, in this form:
-{{""" + _effects + """  "page": "<what the audience sees {name} do: third person, present tense, as it comes off or as it is tried and does not (Joe crouches by the cap and finds only bare soil), only what is done, naming nothing which is not here, no words spoken, 30 words at most; empty when nothing is done but speaking>",
+{{""" + _effects + """  "page": "<what the audience sees {name} do: third person, present tense, as it comes off or as it is tried and does not (she runs a hand along the shelf and finds nothing), only what is done, naming nothing which is not here, no words spoken, 30 words at most; where a chance entry settles how the deed ends, the page stops at the try, and so_page and not_page tell the end; empty when nothing is done but speaking>",
   "findings": [{{"kind": "<aloud, holds, body, where, here, time, done, whose, writing, gender, knows, stands or past>", "words": "<the words that say it, exactly>", "why": "<what the stage or the record shows instead, ten words at most>"}}],
   "line": "<only when there is an aloud finding: the words with what is not spoken taken out, and nothing else changed; else empty>",
   "tells": ["<each new fact {name} tells of its own life before the play>"],
@@ -548,7 +574,7 @@ def resolve_words(context, speaker, words, listener=None, about=None, deed=''):
         found = json_reply.parse(reply) if reply else None
         if not isinstance(found, dict) or not ('effects' in found or 'page' in found or 'findings' in found):
             return None, []
-        found['effects'] = made_under([e for e in found.get('effects') or [] if isinstance(e, dict) and (not e.get('goes') or _step(context, speaker, e))])   # leaving is the actor's mark; a step within the scene is done
+        found['effects'] = as_fixtures(context, made_under([e for e in found.get('effects') or [] if isinstance(e, dict) and (not e.get('goes') or _step(context, speaker, e))]))   # leaving is the actor's mark; a step within the scene is done
         return found, faults(context, speaker, found)
     found, wrong = ask()
     if found is not None and deed and not str(found.get('page') or '').strip():   # a deed has a page: one with none is asked again
@@ -763,7 +789,8 @@ def apply(context, character, act):
             if not done:   # it is here, as the ruling has it; a later effect of the deed puts it in a hand
                 # fixed: a part of the place that a deed puts one way or another (how it is, is then its state, which takes the
                 # place of the last: as traces, a door 'bolted' and 'unbolted, open' stood side by side for eight rulings)
-                survival.add_thing(context, str(e['new']), at=stage.here(character), fixed=e.get('fixed') is True)
+                holder = _person(context, character, e['to']) if e.get('to') and _low(e['to']) != 'here' and e.get('fixed') is not True else None
+                survival.add_thing(context, str(e['new']), holder=holder, at=stage.here(character), fixed=e.get('fixed') is True)
                 if fact:   # the keeper's model would not have it so: the ruling stands, and the keeper's sentence is not told
                     errors.log('keeper.perform', 'ruling against keeper model', doer=me, thing=str(e['new']), keeper=fact[:200])
             if str(e.get('was_absent') or '').strip():   # what was found not to be here is here now, by this deed (sim/ruling.py)
