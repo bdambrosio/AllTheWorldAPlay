@@ -12,8 +12,7 @@ Here one call is given the stage as it stands (record.of), the scene so far and 
 what the deed does as effects in the ledger's own terms, with the line the audience sees. Code
 does not read the deed's words. It checks the answer for fit only, that the stage can hold it: each
 name in the effects is the name of something (a thing on the stage, a person in the scene), and no
-thing is in two hands; and, until the guidance plan's stage 2 (2026-11-29), that a thing taken from
-another's hands was held out. Then it applies them. Nothing in a world's file is matched by code. The page is written from what was done,
+thing is in two hands. Then it applies them. Nothing in a world's file is matched by code. The page is written from what was done,
 so the two cannot differ. Nothing is refused: a deed that does not come off is played as a try.
 
 Tested offline on 225 recorded deeds (logs/review-20261120/resolver): Claude Opus 5.5 gave 409 of
@@ -218,8 +217,7 @@ def _names(value):
 def faults(context, character, found, made=()):
     """Why these effects cannot be applied: [] when they can. Fit: whether each name is the name of
     something (a thing on the stage or made earlier in the deed, a person in the scene, a place).
-    One check is not fit but a world rule, and is to go (guidance plan, stage 2): a thing taken from
-    another person who has not held it out."""
+    A thing taken from another person who has not held it out is applied as the answer has it, and logged (apply)."""
     out, made = [], set(made)
     for e in found.get('effects') or []:
         if not isinstance(e, dict):
@@ -260,10 +258,6 @@ def faults(context, character, found, made=()):
             where = find(context, character, e['thing'], e.get('from'))
             if where is None and _low(e['thing']) not in made:
                 out.append(NOT_LISTED.format(thing=e['thing']))
-            elif where is not None and where[0] == 'theirs' and e.get('to') and _low(e['to']) != _low(where[2].name) \
-                    and (where[1], where[2].name, character.name) not in context.held_out:
-                # what another person holds is theirs to give: the stage records what is held out, and to whom
-                out.append(f"{where[2].name} holds the {where[1]} and has not held it out to {character.name}: it stays with {where[2].name}, and the deed is a try")
             for key in ('to', 'held_out_to', 'on'):
                 if e.get(key) and _low(e[key]) != 'here' and _person(context, character, e[key]) is None:
                     out.append(f"nobody called '{e[key]}' is here")
@@ -742,7 +736,10 @@ def apply(context, character, act):
                     survival._prop_do(context, character, 'take', name, None)
                     kind = 'mine'
                 if kind == 'theirs' and to == me.lower():
-                    # as the resolver found it: whether it was given or held out was its to judge
+                    # as the resolver found it: whether it was given or held out was its to judge, and the stage
+                    # takes it (guidance plan stage 2, 2026-11-29); that it was not held out is logged
+                    if (name, holder.name, me) not in context.held_out:
+                        errors.log('stage.resolve', 'taken from another who had not held it out', doer=me, thing=name, holder=holder.name)
                     character.body.inventory.append(holder.body.inventory.remove(name))
                     context.held_out[:] = [h for h in context.held_out if not (h[0] == name and h[1] == holder.name)]
                     trace.event('prop_deed', character=me, deed='take from', item=name, other=holder.name)
@@ -785,18 +782,16 @@ def apply(context, character, act):
                 errors.log('keeper.consider', 'ruling against keeper law', doer=me, thing=str(e['new']), deed=act.action[:200], keeper=kept['why'][:200])
             elif kept.get('unread') is not None:
                 errors.log('keeper.consider', 'keeper answer unreadable', doer=me, thing=str(e['new']), reply=kept['unread'])
-            fact, done = keeper.perform(context, character, act.action) if kept.get('can') else ('', False)
-            if not done:   # it is here, as the ruling has it; a later effect of the deed puts it in a hand
-                # fixed: a part of the place that a deed puts one way or another (how it is, is then its state, which takes the
-                # place of the last: as traces, a door 'bolted' and 'unbolted, open' stood side by side for eight rulings)
-                holder = _person(context, character, e['to']) if e.get('to') and _low(e['to']) != 'here' and e.get('fixed') is not True else None
-                survival.add_thing(context, str(e['new']), holder=holder, at=stage.here(character), fixed=e.get('fixed') is True)
-                if fact:   # the keeper's model would not have it so: the ruling stands, and the keeper's sentence is not told
-                    errors.log('keeper.perform', 'ruling against keeper model', doer=me, thing=str(e['new']), keeper=fact[:200])
+            # it is there as the ruling has it; a later effect of the deed may put it in another hand
+            # fixed: a part of the place that a deed puts one way or another (how it is, is then its state, which takes the
+            # place of the last: as traces, a door 'bolted' and 'unbolted, open' stood side by side for eight rulings)
+            holder = _person(context, character, e['to']) if e.get('to') and _low(e['to']) != 'here' and e.get('fixed') is not True else None
+            survival.add_thing(context, str(e['new']), holder=holder, at=stage.here(character), fixed=e.get('fixed') is True)
+            against = keeper.attach(context, character, act.action, _low(e['new'])) if kept.get('can') else ''
+            if against:   # the keeper's model would not have it so: the ruling stands
+                errors.log('keeper.attach', 'ruling against keeper model', doer=me, thing=str(e['new']), keeper=against[:200])
             if str(e.get('was_absent') or '').strip():   # what was found not to be here is here now, by this deed (sim/ruling.py)
                 ruling.there_again(context, e['was_absent'], at=stage.here(character))
-            elif fact and done:
-                facts.append(fact)
     character.last_affordance = None   # what was done is told by the page line, not by the last part's own sentence
     for what in filter(None, (w.strip() for w in str(found.get('absent') or '').split(';'))):
         # what the deed looked or reached for here and did not find: an outcome of the deed, kept for every later

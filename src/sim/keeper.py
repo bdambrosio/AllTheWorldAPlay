@@ -17,14 +17,14 @@ cannot happen, something it needs is not at hand, its chance went against it), t
 the run's error log (sim/errors.py) and the thing is there as the ruling has it.
 
 The model is kept for the performance (context.models) and no longer: nothing is remembered
-from one performance to another. From then on code applies it: the changes a thing
-allows in the state it is in are offered beside the world's actions (offers), done without a
-model call (perform), and the thing moves on in time by itself (age). A later deed that goes
-beyond a model extends it.
+from one performance to another. The thing the ruling made is given the model's kind and state
+(attach); the keeper makes no thing of its own, spends no time and uses nothing up. The changes a
+thing allows in the state it is in are shown to the actor (offers), and the thing moves on in time
+by itself (age). A later deed that goes beyond a model extends it.
 
-What is fixed is a few laws given to the keeper every time (KEEPER_GUIDANCE), and what code holds of them:
-what a deed uses up must be on the stage, time is spent, and a model already kept is added to,
-never rewritten. A ruling that goes against them is logged, not undone.
+What is fixed is a few laws given to the keeper every time (KEEPER_GUIDANCE), and that a model
+already kept is added to, never rewritten. A ruling that goes against the laws or a model is
+logged, not undone.
 
 Not yet played: tried on recorded and invented deeds only (logs/review-20261119/physical).
 """
@@ -255,8 +255,8 @@ def _by(value):
 
 
 def consider(context, character, deed):
-    """Put a deed the stage could not place to the keeper. Returns {'can', 'why', 'does'}: 'does'
-    is what code is to do when the deed is played (perform). Models it writes are kept at once:
+    """Put a deed whose ruling made a new thing to the keeper. Returns {'can', 'why', 'does'}: 'does'
+    is how the models place the deed (attach). Models it writes are kept at once:
     how the world works does not depend on whether this deed is the one chosen."""
     from sim import survival
     from utils import json_reply
@@ -330,100 +330,37 @@ def _place_gives(context, character, wanted):
     return False
 
 
-def _spend(context, character, name, change, verb):
-    """What a change or a making costs, as its model has it: what must be at hand, what is used up,
-    the time, the chance. Returns '' when it comes off, else the fact of why it did not (time is
-    spent on a try that fails; nothing is used up)."""
-    from sim import ledger
-    for need in change['needs']:
-        if _real(context, need) and _find(context, character, need) is None and not _place_gives(context, character, need):
-            return f"{character.name} cannot {verb} the {name}: there is no {need} at hand."
-    for item in change['uses_up']:
-        if _real(context, item) and _find(context, character, item) is None and not _place_gives(context, character, item):
-            return f"{character.name} cannot {verb} the {name}: there is no {item} to use."
-    context.simulation_time += timedelta(minutes=change['minutes'])
-    if _rng.random() >= change['chance']:
-        return f"{character.name} tries to {verb} the {name}, and it does not come off."
-    for item in change['uses_up']:
-        used = _find(context, character, item)
-        if used is not None:
-            ledger.of(context).remove(used)
-    return ''
+def _lacking(context, character, needs):
+    """What of a model's needs is a thing the world counts and is not at hand here."""
+    return [n for n in needs if _real(context, n) and _find(context, character, n) is None and not _place_gives(context, character, n)]
 
 
-def _apply(context, character, thing, change):
-    """One change to one thing that has a model: (fact, done)."""
-    from sim import ledger
-    failed = _spend(context, character, thing['name'], change, change['by'])
-    if failed:
-        return failed, False
-    if change['to'] == 'gone':
-        ledger.of(context).remove(thing)
-        return f"The {thing['name']} is gone.", True
-    thing['state'], thing['since'] = change['to'], context.simulation_time
-    return f"The {thing['name']} is now {change['to']}.", True
-
-
-def perform(context, character, deed):
-    """Play a deed the keeper placed: make, find or change each thing as the models say, and leave
-    it in the doer's hand or where they stand, as the keeper said. Returns (the fact, whether it
-    came off): what did not come off is the doer's to know, not an event. A deed that leaves the
-    world as it was did not come off: the narrator is not left to say that it did."""
-    from sim import survival, ledger
-    facts, came_off, did = [], True, False
-    for d in (context.__dict__.get('_kept_deeds', {}).get((character.name, deed)) or {}).get('does', []):
-        if d.get('action'):   # the keeper names no action of the world (consider: free)
-            continue
-        model, name = models(context).get(d['kind']), d['thing']
-        if model is None:
-            continue
-        thing = _on_stage(context, character).get(name)
-        change = next((c for c in model['changes'] if c['by'] == d['by']), None)
-        if thing is None:
-            # not on the stage yet: made now, or found to have been here (a deed that changes a
-            # thing nobody has yet taken up, 'picks mushrooms', comes upon it first)
-            if d['by'] == 'make':
-                failed = _spend(context, character, name, {'needs': model['needs'], 'uses_up': model['made_from'], 'minutes': model.get('minutes', 0),
-                                                           'chance': model.get('chance', 1.0)}, 'make')
-                if failed:
-                    facts, came_off = [failed], False
-                    trace.event('thing_modelled', character=character.name, thing=name, model=d['kind'], by='make', done=False, why=failed)
-                    break
-            elif d['by'] != 'here' and change is None:
-                continue
-            survival.add_thing(context, name, at=_here(character), fixed=not model['portable'])
-            thing = _on_stage(context, character).get(name)
-            if thing is None:
-                continue
-            starts = change['from'] if change and change['from'] in model['states'] else model['starts']
-            thing.update(kind=d['kind'], state=starts, since=context.simulation_time)
-            did = True
-            facts.append(f"{character.name} makes a {name}: it is {starts}." if d['by'] == 'make' else f"There is a {name} here: it is {starts}.")
-            trace.event('thing_modelled', character=character.name, thing=name, model=d['kind'], by=d['by'] if d['by'] in ('make', 'here') else 'here', done=True, state=starts)
-        elif not thing.get('kind'):   # a thing already on the stage, now known for what it is
-            thing.update(kind=d['kind'], state=thing.get('state') if thing.get('state') in model['states'] else model['starts'], since=context.simulation_time)
-        if change is not None and d['by'] not in ('make', 'here'):
-            change = next((c for c in model['changes'] if c['by'] == d['by'] and c['from'] in ('', thing.get('state'))), None)
-            if change is not None:
-                fact, done = _apply(context, character, thing, change)
-                trace.event('thing_changed', character=character.name, thing=name, by=d['by'], done=done, state=thing.get('state'))
-                if not done:
-                    facts, came_off = [fact], False
-                    break
-                facts.append(fact)
-                did = True
-        # where the deed leaves it
-        still = any(t is thing for t in ledger.of(context).things)
-        if still and d.get('ends') == 'in hand' and model['portable'] and thing.get('holder') != character.name:
-            ledger.of(context).put(thing, holder=character.name)
-            facts.append(f"{character.name} has the {name}.")
-            did = True
-        elif still and d.get('ends') == 'on' and model['portable']:
-            wearer = next((c for c in [character] + list(character.bystanders()) if c.name.lower() == str(d.get('on') or '').lower()), None)
-            if wearer is not None and survival.wear(context, thing, wearer):
-                facts.append(f"The {name} is on {wearer.name}.")
-                did = True
-    if came_off and not did:
-        return f"{character.name} tries it, and nothing comes of it: things are as they were.", False
-    return ' '.join(facts), came_off
-
+def attach(context, character, deed, name):
+    """Give the thing the ruling made (`name`, already on the stage as the ruling has it) the keeper's model of it: its
+    kind and the state it starts in, or, where the keeper placed the deed as one of that model's changes, the state the
+    change leaves it in. The ruling stands: the keeper makes no thing of its own, moves nothing, spends no time and uses
+    nothing up (guidance plan stage 2, 2026-11-29: it had made the thing again under its own name and added its own
+    minutes). Its chance is retained (Bruce): it decides only whether the change of state comes off. Returns what the
+    model would have otherwise (a need not at hand, a chance gone against it), for the caller to log; '' when none."""
+    thing = _find(context, character, name)
+    entries = (context.__dict__.get('_kept_deeds', {}).get((character.name, deed)) or {}).get('does', [])
+    d = next((d for d in entries if not d.get('action') and d.get('kind') in models(context)), None)
+    if thing is None or d is None:
+        return ''
+    model = models(context)[d['kind']]
+    if not thing.get('kind'):
+        thing.update(kind=d['kind'], state=thing.get('state') if thing.get('state') in model['states'] else model['starts'],
+                     since=context.simulation_time)
+    against = []
+    change = None if d['by'] in ('make', 'here') else \
+        next((c for c in model['changes'] if c['by'] == d['by'] and c['from'] in ('', thing.get('state'))), None)
+    lacking = _lacking(context, character, (change or model)['needs'] if change else model['needs'])
+    if lacking:
+        against.append(f"needs {', '.join(lacking)}, not at hand")
+    if change is not None and change['to'] != 'gone':
+        if _rng.random() < change['chance']:
+            thing['state'], thing['since'] = change['to'], context.simulation_time
+        else:
+            against.append(f"its chance ({change['chance']}) went against '{change['by']}'")
+    trace.event('thing_modelled', character=character.name, thing=thing['name'], model=d['kind'], by=d['by'], state=thing.get('state'))
+    return '; '.join(against)
