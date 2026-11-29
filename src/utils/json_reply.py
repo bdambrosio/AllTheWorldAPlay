@@ -3,7 +3,7 @@
 
 The prompt asks for JSON in plain words and shows the shapes; the reply is parsed tolerantly;
 the caller checks the keys against what it allows and, on a reply it cannot read, takes the
-default it chose on purpose (no retry). Meaning is decided by the model, never by matching
+default it chose on purpose or asks once more (a matter of form, never of the answer's content). Meaning is decided by the model, never by matching
 words in the text it judged (Bruce, 2026-11-11: "NO KEYWORD MATCHING ... they never work").
 """
 from __future__ import annotations

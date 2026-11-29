@@ -1,11 +1,9 @@
 """The world-keeper: how a thing works is decided when a deed first needs it, not written ahead.
 
-A world's file says what its places are and what its bodies need. It does not say how a
-campfire, a basket or a contract works, and no list of such things would ever be complete: of
-140 deeds the stage refused in two weeks of plays, almost none was something a person could not
-do (docs/physical-world-design.md). So when a deed cannot be placed among the actions the world
-and the stage already have, one call puts it to the keeper with the setting, the stage as it is
-and the models made so far. The keeper answers with
+A world's file says what its places are. It does not say how a campfire, a basket or a contract
+works, and no list of such things would ever be complete. So when a deed's ruling makes a new
+thing (resolver: a new effect), one call puts the deed to the keeper with the setting, the stage
+as it is and the models made so far. The keeper answers with
 
   a model   of a kind of thing: its states, what it is made from, what must be at hand, how it
             changes by a deed and in time, how long, at what chance, and what it does to
@@ -24,7 +22,7 @@ allows in the state it is in are offered beside the world's actions (offers), do
 model call (perform), and the thing moves on in time by itself (age). A later deed that goes
 beyond a model extends it.
 
-What is fixed is a few laws given to the keeper every time (LAWS), and what code holds of them:
+What is fixed is a few laws given to the keeper every time (KEEPER_GUIDANCE), and what code holds of them:
 what a deed uses up must be on the stage, time is spent, and a model already kept is added to,
 never rewritten. A ruling that goes against them is logged, not undone.
 
@@ -40,7 +38,7 @@ _rng = random.Random()
 KEEPS_OFF = 'keeps off'
 KEPT = 'kept'   # the part a deed is made of when the keeper placed it
 
-LAWS = """Laws of every world you keep:
+KEEPER_GUIDANCE = """Laws of every world you keep:
 - It is the world the setting describes. What an ordinary person could do there with their body and what is at hand can be done; what they could not, cannot, however the deed is worded.
 - Where the stage already offers an action that is what the deed does (listed under 'This place offers'), the deed is that action: it needs no model. Say so in "does", with the action exactly as listed.
 - Nothing comes from nothing. A thing that is made is made from things that are on the stage, or is something the record below already speaks of as there, or is something a place of that kind plainly has lying about (a stone on a hillside, a chair in a cafe). A thing nobody would expect there, and that nothing has mentioned, is not there.
@@ -72,7 +70,7 @@ This world tracks: {tracks}.
 {deed}
 </deed>
 
-""" + LAWS + """
+""" + KEEPER_GUIDANCE + """
 
 Answer in JSON only:
 {{"can": true or false,
@@ -196,7 +194,7 @@ def _age(context):
 
 def offers(character):
     """{label: (thing, change)}: what the modelled things here allow in the state each is in, for
-    the deed judge and the actor ('lay a branch on fire')."""
+    the actor ('lay a branch on fire')."""
     context = character.context
     age(context)
     out = {}

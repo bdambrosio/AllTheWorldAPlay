@@ -926,55 +926,6 @@ Here are this character's goals:
 
 
 
-    def repetitive(self, new_response, last_response, source):
-        """Check if response is repetitive considering wider context"""
-        # Get more historical context from structured memory
-        recent_memories = self.structured_memory.get_recent(8)  # Increased window
-        history = '\n'.join(mem.to_string() for mem in recent_memories)
-        
-        prompt = [UserMessage(content="""Given recent history and a new proposed action, 
-determine if the new action is pointlessly repetitive and unrealistic. 
-
-An action is considered repetitive ONLY if it:
-1. Repeats the exact same verbal statement or physical action that was already performed
-2. Adds no new information or progression to the interaction
-
-Important distinctions:
-- Converting internal thoughts into verbal communication is NOT repetitive
-- Similar ideas expressed in different ways are NOT repetitive
-- Questions or statements that naturally follow from previous context are NOT repetitive
-
-Recent history:
-<history>
-{{$history}}
-</history>
-
-New action:
-<action>
-{{$response}}
-</action>
-
-Consider:
-- Does this action repeat an already performed action word-for-word?
-- Does this action naturally progress the interaction?
-- Does this add something new to the scene or conversation?
-- Is this a reasonable next step given the context?
-
-Respond with only 'True' if repetitive or 'False' if the response adds something new.
-End response with:
-</end>""")]
-
-        #print("Repetitive")
-        result = self.llm.ask({
-            'history': history,
-            'response': new_response
-        }, prompt, tag='repetitive', temp=0.2, stops=['</end>'], max_tokens=100)
-
-        if 'true' in result.lower():
-            return True
-        else:
-            return False
-
     async def clear_task_if_satisfied(self, task: Task, consequences='', world_updates=''):
         """Check if task is complete and update state"""
         termination_check = task.termination if task != None else None
@@ -1405,8 +1356,8 @@ End response with:
             if staged:
                 business = stage.unnamed(self.name, staged.group(1).strip()).rstrip('.,;')
                 act_arg = staged.group(2)
-                # what the speaker does while speaking is a deed like any other: judged, and done
-                # in the world or not shown (it was shown and recorded unjudged)
+                # what the speaker does while speaking is a deed like any other: resolved with the
+                # line and played as it comes off or as it is tried (it was shown and recorded unresolved)
                 if resolving:
                     # the deed said beside the line: resolved with it, below (sim/resolver.py)
                     deed, parts = deed or f'{self.name} {business}', True
@@ -1416,10 +1367,9 @@ End response with:
                     self.context.to_page(self.name, business)
                 trace.event('say_staged', character=self.name, business=business, done=bool(parts))
             act_arg = act_arg.strip().strip('"“”').strip()   # the words, not the words in quotes
-            # A line is held to what its speaker cannot be mistaken about (its hands, its body,
-            # what it is doing, where it is, the hour) before anyone hears it, unless the
-            # character means it as a lie (sim/record.py speech). What is heard, remembered and
-            # answered is the line as it is finally said.
+            # A line is said as written (sim/record.py speech): what its ruling finds against the
+            # stage is logged, and only words that are not spoken are taken out. A line the
+            # character means as a lie is marked so for that check.
             meant_as_lie = bool(re.search(r'\(\s*lie\s*\)', act_arg, re.I))
             act_arg = re.sub(r'\s*\(\s*lie\s*\)\s*', ' ', act_arg, flags=re.I).strip()
             handed = None
@@ -2706,7 +2656,7 @@ The question: what does {{$name}} say back, now?
 - What {{$name}} has already asked and been answered is not asked again in other words: {{$name}} acts on the answer, doubts it aloud once, raises the price, concedes, or lets it go for now.
 - 'What you have tried so far' is {{$name}}'s own count of the moves it has made on the matter between the two of you, how each was met, and what holding to it has cost. {{$name}} knows this as a person does. A move already made and not accepted is made again only on purpose, and then harder or at a price; otherwise {{$name}} gives some ground, changes ground, or says some of what it has been keeping back.
 - A pet name or verbal habit comes now and then, not in every line.
-{{$to_rule}}
+{{$to_guidance}}
 Respond with this XML only:
 <response>the words {{$name}} says, and nothing else</response>
 {{$to_field}}<does>leave empty, unless {{$name}} really changes something as the words are said: then what, in the third person, 12 words at most</does>
@@ -2755,7 +2705,7 @@ End your response with:
             "scene": f"\n{scene_notes}\n" if scene_notes else '',
             "here_and_now": self.physical_context(),
             'also_here': self.ALSO_HERE.format(others=others, speaker=speaker) if others else '',
-            'to_rule': self.TO_RULE.format(name=self.name, others=others, speaker=speaker) if others else '',
+            'to_guidance': self.TO_GUIDANCE.format(name=self.name, others=others, speaker=speaker) if others else '',
             'to_field': self.TO_FIELD.format(others=others, speaker=speaker) if others else '',
             }, prompt, tag='generate_dialog_turn', temp=0.8, stops=['</end>'], max_tokens=300)
         response = xml.find('<response>', answer_xml)
@@ -2800,7 +2750,7 @@ End your response with:
     
     # With more than two on stage: who else hears, and who the answer is said to.
     ALSO_HERE = "\n{others} is also here, hears every word, and can be spoken to.\n"
-    TO_RULE = ("- A line is said to one person, named in <to>, and that person has the next line. It is {speaker}, who has just spoken to {name}, "
+    TO_GUIDANCE = ("- A line is said to one person, named in <to>, and that person has the next line. It is {speaker}, who has just spoken to {name}, "
                "unless the words are in truth for {others}: a question put to them, a demand turned on them, an answer to something they said "
                "to {name} that nobody has answered. To speak about someone who is here is not to speak to them. Words meant for one person "
                "are not said at another.\n")

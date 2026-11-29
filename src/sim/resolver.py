@@ -10,9 +10,10 @@ a pattern.
 
 Here one call is given the stage as it stands (record.of), the scene so far and the deed, and says
 what the deed does as effects in the ledger's own terms, with the line the audience sees. Code
-does not read the deed's words, and does not judge the deed a second time. It checks only that each
-name in the effects is the name of something (a thing on the stage, a person in the scene) and
-applies them. Nothing in a world's file is matched by code. The page is written from what was done,
+does not read the deed's words. It checks the answer for fit only, that the stage can hold it: each
+name in the effects is the name of something (a thing on the stage, a person in the scene), and no
+thing is in two hands; and, until the guidance plan's stage 2 (2026-11-29), that a thing taken from
+another's hands was held out. Then it applies them. Nothing in a world's file is matched by code. The page is written from what was done,
 so the two cannot differ. Nothing is refused: a deed that does not come off is played as a try.
 
 Tested offline on 225 recorded deeds (logs/review-20261120/resolver): Claude Opus 5.5 gave 409 of
@@ -190,12 +191,10 @@ def _names(value):
 
 
 def faults(context, character, found, made=()):
-    """Why these effects cannot be applied: [] when they can. Only whether each name is the name
-    of something: a thing on the stage (or made earlier in the deed), a person in the scene, one
-    of the world's actions. Whether the deed is allowed (was the thing held out, does the action
-    lack something, is the place too far) is the resolver's judgement, made with the whole stage
-    before it, and is not judged again here: a second, cruder reading of the same rules refused
-    a woman berries held out to her, twice, because another person carried berries too."""
+    """Why these effects cannot be applied: [] when they can. Fit: whether each name is the name of
+    something (a thing on the stage or made earlier in the deed, a person in the scene, a place).
+    One check is not fit but a world rule, and is to go (guidance plan, stage 2): a thing taken from
+    another person who has not held it out."""
     out, made = [], set(made)
     for e in found.get('effects') or []:
         if not isinstance(e, dict):
@@ -378,23 +377,18 @@ def resolve(context, character, act):
 # check, the guess that words hand a thing over, the reading of commitments at a talk's end, and
 # the planner's reading of what was told. (Tested on 209 recorded lines: logs/review-20261120/act.)
 _head, _rest = RESOLVE.split('How this world works:')
-_rules, _answer = _rest.split('Answer in JSON only:')
+DEED_GUIDANCE, _answer = _rest.split('Answer in JSON only:')
 _effects = _answer[_answer.index('{{"effects"') + 2:_answer.index('  "page"')]
-# The prompt is in two parts. ACT_RULES is the same for every line a speaker says to a hearer (the world, its rules,
+# The prompt is in two parts. ACT_GUIDANCE is the same for every line a speaker says to a hearer (the world, its guidance,
 # the form of the answer) and is sent first, so that a server that keeps what it is asked to (utils/llm_api.py
 # CACHED_LEAD) reads it once; it was the last three fifths of every prompt, and
 # read again on each of some 370 lines of a play. ACT_NOW is what changes with each line. Paired replay on 24 recorded
 # lines, 2026-11-23: logs/review-20261123/cost.
-_act_rules = _rules.replace('The stage above is the truth', 'The stage is the truth')   # the stage now comes after the rules
-assert _act_rules != _rules
-ACT_RULES = """You keep the world of an improvised play. A character is about to act: to say something, to do something, or both at once. Say what the act does in this world as it now stands, and what of its words the stage has otherwise (the words are said as they are; what you find is kept as a note). The world, how it works and the form of your answer come first; after them the stage as it now stands, what {name} has lived and told, and the act itself.
-
-<world>
-{world}
-</world>
-
-How this world works:""" + _act_rules + """
-The words:
+_act_guidance = DEED_GUIDANCE.replace('The stage above is the truth', 'The stage is the truth')   # the stage now comes after the guidance
+assert _act_guidance != DEED_GUIDANCE
+# What the line ruler finds in the words against the stage: a check, and since 2026-11-28 log-only (record.speech writes
+# each finding to the error log and the line is said as written; only words not spoken are taken out, as fit).
+LINE_FINDINGS = """The words:
 - The words are what {name} says aloud, and only that. Anything else written into them, what is done or how it is said ('She snorts.', '*pats her pocket*', '(whispered)'), is a finding (aloud). The mark (lie) is not one: it stays. Words that are sung, recited or read out are spoken: marks set round them (asterisks, quotation marks) are no finding, only what is not spoken is.
 - Words do nothing physical, with one exception: words that hand a thing the speaker holds to someone present, in so many words ("here, take half"), are that hand-over. Give it among the effects, and say in "page" what is seen.
 - A person cannot be mistaken about itself at this moment, or about what is in plain sight before it. A finding is something the words state as true now that the stage or <lived> contradicts: what {name} holds or hands over (holds); how its own body is (body); where it or someone present is (where); a thing in plain sight at this place, or a state or trace of one, that the stage does not hold and a place of this kind would not ordinarily have (here: 'a clean-cut limb' where the stage has only torn bark); the hour or the light (time); a physical act said to be done or being done, here and now, that was not done (done); who made a trace or left a thing as it is, when the stage says it is {name}'s own doing or <lived> shows {name} saw it done, and the words give it to someone else or to a stranger (whose); what a written thing says (writing); he or she against the cast (gender); something under does_not_know stated as known, unless <lived> shows {name} has since seen or been told it (knows); something under What stands that {name} is named as knowing, said otherwise (stands: 'I signed him this morning' when nothing is signed; what {name} is not named as knowing, {name} may get wrong, and that is no finding); and what was said or done earlier in the play, told wrongly (past: 'the berry theory' when it was the mushrooms). A past finding needs <lived> to show what was said or done and the words to have it otherwise. <lived> holds only the latest of the play: what is not in it may have been said or done before it, and is no finding.
@@ -402,7 +396,15 @@ The words:
 - A person can be mistaken about what it cannot see for itself at this moment, and saying so is no finding: what is under, inside or behind a thing, or out in the dark; what something felt, heard or half seen is; who made a trace it did not see made. The words stay as they are, the world is not changed by them, and nothing is given as absent: whether it is so is settled when someone looks, by that deed.
 - These are never findings: a plan, a wish, a fear, a memory of life before the play, a guess said as a guess, what someone makes of what is here (who did it, what it means: 'somebody pruned this tree'), a question, an order, an offer, what is said of another's mind, a figure of speech or a loose way of putting a thing ('it's nowhere now' of a thing put away, 'a whole minute' of a wait), a deliberate lie marked (lie). When you are not sure, it is no finding.
 - What {name} tells of its own life before the play is new to the world unless it is in <told>: list each new fact plainly, in the third person. If the words tell {listener} as news something already in <told>, give those words under "retold". What {name} sings, recites or reads out is not a telling of {name}'s life: it is no new fact, and sung or recited again it is not retold.
-- A promise is something the speaker says it will do, or agrees that they will do. Its kind: now, when it is to be done here in this scene (eat this, go in, set off); standing, when it is a rule or a condition to keep with nothing to do now ("no mushrooms", "wake me for my watch"); later, when it is for another time or place. A question, a proposal not yet agreed, or a demand on someone else is not a promise.
+- A promise is something the speaker says it will do, or agrees that they will do. Its kind: now, when it is to be done here in this scene (eat this, go in, set off); standing, when it is a rule or a condition to keep with nothing to do now ("no mushrooms", "wake me for my watch"); later, when it is for another time or place. A question, a proposal not yet agreed, or a demand on someone else is not a promise."""
+ACT_GUIDANCE = """You keep the world of an improvised play. A character is about to act: to say something, to do something, or both at once. Say what the act does in this world as it now stands, and what of its words the stage has otherwise (the words are said as they are; what you find is kept as a note). The world, how it works and the form of your answer come first; after them the stage as it now stands, what {name} has lived and told, and the act itself.
+
+<world>
+{world}
+</world>
+
+How this world works:""" + _act_guidance + """
+""" + LINE_FINDINGS + """
 
 Answer in JSON only, in this form:
 {{""" + _effects + """  "page": "<what the audience sees {name} do: third person, present tense, as it comes off or as it is tried and does not (Joe crouches by the cap and finds only bare soil), only what is done, naming nothing which is not here, no words spoken, 30 words at most; empty when nothing is done but speaking>",
@@ -474,7 +476,7 @@ def resolve_words(context, speaker, words, listener=None, about=None, deed=''):
     lived = '\n'.join(filter(None, [f"It opened: {direction['setup']}" if direction.get('setup') else '', *context.witnessed(speaker, n=16)])) or 'Nothing yet.'
     missing = speaker.does_not_know() if hasattr(speaker, 'does_not_know') else []
     hearer = getattr(listener, 'name', 'the others')
-    rules = ACT_RULES.format(world=f"{' '.join((context.initial_state or '').split())}\nThis world keeps count of: {keeper._tracks(context)}.",
+    rules = ACT_GUIDANCE.format(world=f"{' '.join((context.initial_state or '').split())}\nThis world keeps count of: {keeper._tracks(context)}.",
                              name=speaker.name, listener=hearer)
     now = ACT_NOW.format(stage=about or record.of(context, speaker, others, full=True), name=speaker.name, listener=hearer, lived=lived,
                          told='\n'.join(f'- {t}' for t in told_to(context, speaker, listener)) or 'Nothing yet.',

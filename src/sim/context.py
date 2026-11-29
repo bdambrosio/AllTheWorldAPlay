@@ -1233,9 +1233,7 @@ End your response with:
         print(f"   Factors: {', '.join(primary_factors)}")
         print(f"   Injecting {intervention_type} intervention: {intervention_description}")
         # The director may bring new things in, in the world's terms (sim/record.py). What cannot
-        # be put in those terms is taken out before anyone hears of it; an intervention that was
-        # nothing else is not made at all (it used to reach every character as a percept, and
-        # the next scene was rewritten around it).
+        # be put in those terms is logged, and the intervention is told as written (2026-11-28).
         cast = [c for c in self.actors if getattr(c, 'body', None) is not None]
         if survival.config(self) and cast:
             newcomers = bool(analysis.get('entities', {}).get('new_character'))
@@ -2251,7 +2249,7 @@ Keep the number of scenes to the least that the directives above allow.
 Every character's first want has a scene in which it is pressed: where two wants pull against each other, that is a scene. Do not settle the conflict between them: set it up so that the characters settle it among themselves.
 A scene's goal for a character is taken from that character's own wants, or is one it could have from what it knows: never from what another keeps to itself, and never from what you know and it does not.
 The act is one JSON object with its sequence of scenes, and it goes on from how the previous act left things.
-{{$scene_rules}}
+{{$scene_guidance}}
 
 #Places
 {{$places}}
@@ -2265,7 +2263,7 @@ The following additional information about the state of the performance will be 
 
 {{$backgrounds}}
 
-{{$plan_rule}}
+{{$plan_guidance}}
 
 Respond with the act as one JSON object.
 
@@ -2367,13 +2365,13 @@ In writing this act:
                                  "act_central_narrative": act_central_narrative, 
                                  "central_dramatic_question": self.central_narrative,
                                  "act_directives": act_directives,
-                                 "location_field": stage.LOCATION_FIELD, "scene_rules": stage.SCENE_RULES,
+                                 "location_field": stage.LOCATION_FIELD, "scene_guidance": stage.SCENE_GUIDANCE,
                                  "places": stage.gazetteer(self) + stage.supporting_note(self),
                                  "previous_act_post_state": previous_act_post_state or 'This is the first act: nothing has been played yet.',
                                  "previous_acts": self.screenplay.so_far() or 'None: this is the first act.',
                                  "facts": ((self.screenplay.facts_note(knowing=self.knowing, answers=self.screenplay.answers) + "\n")
                                            if self.screenplay.facts_note() else ''),
-                                 "plan_rule": survival.PLAN_RULE if survival.config(self) else '', "rejected": ''}
+                                 "plan_guidance": survival.PLAN_GUIDANCE if survival.config(self) else '', "rejected": ''}
         # The act that is performed is held to the same form as a character's draft of one
         # (validate_narrative_act); it had been checked for its dates alone, and a scene with
         # no speaking order or no cast reached the scene loop. One more try with the reason.
@@ -2460,7 +2458,7 @@ In writing this act:
 
 - What the episode settles is the central question, or as much of it as these characters can bring about themselves, here, by what they do to and with each other: something between them, not a single errand. It is shown in an act, not announced.
 - Use only what the setting and the characters give you. Invent no object, sound, creature or event.
-- """ + survival.PLAN_RULE + """
+- """ + survival.PLAN_GUIDANCE + """
 - What the characters do to settle it must be something this world lets them do: where places are listed below, the actions named at each are what can be done there (a thing can be handed over only if it can first be picked up or carried).
 - What it leaves open is a larger question this episode cannot answer (how they came to be here, what this place is, what lies beyond it). It may be touched on; it is not answered, and nobody pretends it has been.
 - The last image is what the audience is left looking at: one act or picture that shows what was settled without anyone saying it, with the open question still standing behind it.

@@ -45,7 +45,7 @@ def config(context) -> Optional[dict]:
 # For every prompt that writes or rewrites the plan. A plan wrote 'the boar swerves, goring Joe's
 # leg' as a scene's ending: the actor played the wound from his first line, the world's own boar
 # then struck the other character, and the play carried two accounts of who was hurt.
-PLAN_RULE = ("What happens to bodies is played, when the scene is played, never decided by the plan: a plan does not say that "
+PLAN_GUIDANCE = ("What happens to bodies is played, when the scene is played, never decided by the plan: a plan does not say that "
              "someone is wounded, bitten, healed, fed or killed, nor that an animal is driven off or strikes. "
              "States and endings say where the characters stand with each other and with the central question: "
              "what has been chosen, said, refused, found out or lost between them.")

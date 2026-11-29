@@ -3,7 +3,7 @@
 The set of disabled features comes with the load_play command ({"ablate": "stylizer,stance"})
 and lasts until the next load. Everything is enabled by default.
 
-  commitments  post-dialog commitment extraction
+  commitments  a promise to do something now, read from a line by its ruling (resolver promises), may become a beat
   stance       LLM emotional stance (characters keep the default stance)
   drive_appraisal  drives that move with events (sim/cognitive/drives.py); off, they rest at their baselines
   scene_owner      the owner of a scene while it is played (sim/scene.py); off, tasks, talks and exits end as they did before it

@@ -485,8 +485,9 @@ def spent(llm, promises, played, now):
 #            already stands, one picked by chance (as on a first night)
 #   behind   the picked answer as new facts and what shows them; it may bring in one person from
 #            outside and one new place
-#   check    each new line read against all that stands, and struck if it does not fit; an answer
-#            left with no fact is dropped for another, once
+#   check    each new line read against all that stands, and struck if it does not fit; a struck
+#            writing is sent back once, and an answer left with no answering fact gives way to the
+#            next, up to four (settle_next)
 #
 # Nothing is planned ahead: no question is given a part to be answered in. The questions are a
 # list, each with the part that raised it; a part takes one up and is to close it, and may open

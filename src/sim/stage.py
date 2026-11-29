@@ -49,7 +49,7 @@ LOCATION_FIELD = ('"location": string, // a place named under Places (e.g. its e
                   ' "kind": "confrontation" | "shared job" | "lull" | "confession" | "play", // confrontation: one presses, the other resists. '
                   'shared job: something has to be done with the hands, and the talk goes on beside it. lull: the pressure is off; they rest, eat, '
                   'look about, talk of what is not urgent. confession: one tells what they have kept back, or comes near it. play: a game, a joke, a dare')
-SCENE_RULES = """Scenes within an act are continuous: each starts where the previous one ended, and when it ended unless its "when" names a later part of the day.
+SCENE_GUIDANCE = """Scenes within an act are continuous: each starts where the previous one ended, and when it ended unless its "when" names a later part of the day.
 Set a scene where its action can happen: Places lists the places of this world and how far each is.
 Give a scene a different location only when the action must move there; the cast then walks, which takes the time shown.
 A scene's title, set-up and ending must fit its "when": a scene called a night watch has "when": "night". When a scene moves the play on, hours pass off stage and the cast is taken to have eaten, drunk and rested as it could: do not spend the scene on that. Move the play on at most once within an act; the clock times you write are not used for this.

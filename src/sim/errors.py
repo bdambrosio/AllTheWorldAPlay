@@ -8,6 +8,14 @@ in the play reads it back.
 
     from sim import errors
     errors.log('resolve', 'no such thing', name='coat', doer='Kidd')
+
+The terms (Bruce, 2026-11-29). Guidance is information in a generative prompt about how the world works; it is
+kept minimal, clear and consistent with the prompt it is in, and a generator may be asked to check its own answer
+by it before giving it. A RULE is an instruction to a check made after generation that can reject what a
+generator proposed: none is to be added. What code does after generation is one of: fit (the stage cannot hold
+the answer as given: a name it does not list, one thing in two hands, a reply that cannot be read; asked again
+once, then skipped and written here), consistency with what the stage records (the stage is the authority on the
+performance), or selection among proposals that were all generated.
 """
 import json
 import time

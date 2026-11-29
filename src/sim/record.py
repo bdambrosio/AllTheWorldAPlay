@@ -142,9 +142,8 @@ def cast_note(context):
 
 def of(context, actor, people=None, full=False):
     """The record as it bears on what may be said of `actor` and those with it (or of `people`,
-    a scene's cast). full: with how everyone is placed, what is held out, who has gone, what the
-    stage has refused `actor` in this scene and what the world offers here: the whole stage, for
-    the call that says what a deed does (sim/resolver.py)."""
+    a scene's cast). full: with how everyone is placed, what is held out and who has gone: the whole
+    stage, for the call that says what a deed does (sim/resolver.py)."""
     people = [c for c in (people or [actor] + actor.bystanders()) if world.on(c)]
     # those in the scene by radio are heard, not there: listed apart, so that no narration puts
     # them on the spot (Novak, the Earthside flight director, swung a camera on the gantry)
@@ -431,32 +430,13 @@ FOUND = ('item', 'condition')     # the kinds of finding that may be a new thing
 
 
 def admit(context, actor, claims, text, source, people=None, at=None):
-    """Sort what a check found. A new thing is put in the world's terms and, if its source may
-    bring it in, made real. Returns (facts, refused, remaining): the facts now true, the facts
-    of what was refused, and the claims still to be written out of the text.
-    source: 'director' (the director's own: an intervention), 'plan' (a scene's set-up: only what
-    is ordinary there comes in) or 'deed' (a character's act, the narrator: nothing new comes in)."""
+    """Put what a check found in the director's intervention into the world's terms, and make each new thing real.
+    Returns (facts, refused, remaining): the facts now true, why each of the rest could not be put in the world
+    (a thing the stage has in other hands or at another place, a body said otherwise than the stage has it), and
+    those claims; the caller logs them and the intervention is told as written. source: 'director', the only
+    caller since set-ups (2026-11-28) and deeds (2026-11-20) no longer come here."""
     people = [c for c in (people or [actor] + actor.bystanders()) if getattr(c, 'body', None) is not None]
     facts, refused = [], []
-    # a thing lying within reach that the narration has the actor take: the world takes it too
-    # (Joe's search found the scarf, the narration had him pick it up, the world left it lying,
-    # and from then on the actors had it in hand and the world on the floor). Out of reach, refused.
-    # Only for a deed's narration, where `actor` is the doer: a set-up's check has no doer (its
-    # 'actor' is the first of the cast), and a set-up moves nothing (its claim is written out).
-    held = [c for c in claims if c[0] == 'holding'] if source == 'deed' else []
-    claims = [c for c in claims if c not in held]
-    for claim in held:
-        words = claim[1].lower()
-        said = set(re.findall(r"[a-z0-9']+", words))
-        thing = next((p['name'] for p in survival.lying(context, stage.here(actor)) if not p.get('fixed')   # a mark is not carried off
-                      and (p['name'].lower() in words or p['name'].lower().split()[-1] in said)), None)
-        fact = survival._prop_do(context, actor, 'take', thing, None) if thing else None
-        if fact:
-            facts.append(fact)
-            trace.event('holding_admitted', character=actor.name, thing=thing)
-        else:
-            refused.append(f"{actor.name} does not have it: it is not lying within reach.")
-            claims.append(claim)
     new = [c for c in claims if c[0] in FOUND]
     remaining = [c for c in claims if c[0] not in FOUND]
     if not new:
@@ -489,9 +469,8 @@ def admit(context, actor, claims, text, source, people=None, at=None):
         if form in ('prop', 'item') and len(fields) >= 2 and fields[0]:
             name = fields[0].lower()
             holder = person(fields[1].lower().removeprefix('held by')) if 'held by' in fields[1].lower() else None
-            usual = form == 'prop' and len(fields) > 2 and fields[2].lower().startswith('ordinary')
             if form == 'item':
-                form = 'prop'   # the world lists no things of its own: a prop, and from a deed an unusual one
+                form = 'prop'   # the world lists no things of its own: a prop
             same = lambda held: held.lower() == name or held.lower().endswith(' ' + name) or name.endswith(' ' + held.lower())
             holders = [c for c in people if any(same(i) for i in c.body.inventory)]
             lying_here = any(same(p['name']) for p in survival.lying(context, at))
@@ -509,28 +488,13 @@ def admit(context, actor, claims, text, source, people=None, at=None):
                 # the world has it, somewhere else: not a new one (a set-up put the planted key in
                 # the mud at Spring2 while it lay at Spring3)
                 why = f"The {name} is {elsewhere}, not here."
-            elif source == 'director' or (source == 'plan' and (usual or form == 'item')):
-                fact = survival.add_thing(context, name, holder=holder, at=at)
-            elif source == 'plan':
-                # A scene's set-up is the planner's, and the planner is not the director: it may
-                # set out what such a place or person would have without remark, and no more. (A
-                # set-up put the rain gauge of Joe's childhood in his hands in the forest, and
-                # made 'the dry strip' a thing Mara held: lost-20261119-160400.)
-                why = f"There is no {name} here: nothing has brought one onto the stage."
             else:
-                # Once a scene is set, nothing new comes onto the stage because a narration says
-                # so, however ordinary: what a deed needs that the stage lacks goes to the keeper
-                # before the deed is played (sim/keeper.py), and is there or is not.
-                why = f"There is no {name} here to be had."
-        elif form == 'place' and len(fields) >= 2 and source in ('director', 'plan'):
-            fact = survival.add_place(context, next((k for k in places if k.lower() == fields[0].lower()), ''), fields[1], at)[1]
+                fact = survival.add_thing(context, name, holder=holder, at=at)
         elif form == 'place' and len(fields) >= 2:
-            why = f"There is no {fields[1].lower()} here."
+            fact = survival.add_place(context, next((k for k in places if k.lower() == fields[0].lower()), ''), fields[1], at)[1]
         elif form == 'body' and len(fields) >= 4 and person(fields[0]) is not None:
             who = person(fields[0])
-            # a plan does not decide bodies either (survival.PLAN_RULE): set-ups that had someone
-            # 'still desperately thirsty despite this morning's drink' made it so, and the scene
-            # went on another drink
+            # the stage holds how a body is: an intervention that says otherwise is logged, not made so
             why = f"{who.name} is {who.body.summary(public=True)}, and nothing else."
         if fact:
             facts.append(fact)
