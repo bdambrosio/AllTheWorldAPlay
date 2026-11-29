@@ -281,7 +281,7 @@ PLAN_TAGS = frozenset((
     'NarrativeCharacter.negotiate_central_narrative', 'merge_central_narratives',
     'NarrativeCharacter.write_narrative', 'integrate_narratives', 'act_central_narrative',
     'frame_episode', 'NarrativeCharacter.replan_narrative_act', 'NarrativeCharacter.replan_scene',
-    'reground_scene', 'plan_serves_drives',
+    'reground_scene',
     'scene.notes',      # the stage manager's notes to a scene's actors, written once its set-up has been checked (Context.reground_scene)
     'scene.outcomes',   # a scene's planned ending as what to watch for (sim/scene.py): written once, read at every check
     'scene.beats',      # the actors' proposals arranged into the scene's beats (sim/scene.py)
@@ -307,8 +307,8 @@ PLAN_GROUPS = {
               'Context.character_updates_from_act_consequences', 'coda_summary', 'equip_cast', 'record.told'),
     # a character's planning: its scene goal, its task plan, the review of a task, a choice,
     # what a talk committed it to
-    'character': ('instantiate_narrative_goal', 'Character.generate_task_plan', 'Character.generate_goals', 'review_task',
-                  'NarrativeCharacter.decide', 'extract_commitments_following_conversation', 'evaluate_commitment_significance'),
+    'character': ('instantiate_narrative_goal', 'Character.generate_task_plan', 'Character.generate_goals',
+                  'NarrativeCharacter.decide', 'extract_commitments_following_conversation'),
 }
 
 

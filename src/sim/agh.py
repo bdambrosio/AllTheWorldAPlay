@@ -443,7 +443,7 @@ End your response with:
                         start_time = start_time, 
                         duration = duration)
             # a task that takes its character out of the scene is played after the others
-            # (Context.integrate_task_plans) and is the only kind an exit may come from (exit_allowed)
+            # (Context.integrate_task_plans)
             task.leaves = (hash_utils.find('leaves', task_hash) or '').strip().lower().startswith('y')
             return task
         else:
@@ -1114,9 +1114,8 @@ Here are this character's goals:
 
     def _promised(self, promises, other):
         """What a line promised (sim/resolver.py resolve_words). A thing its speaker is to do now,
-        in this scene, is put to the scene as a commitment was at a talk's end: rated once
-        (Context.evaluate_commitment_significance, which passes over what a planned beat already
-        does) and placed if it earns a beat. Each is kept in the ledger, once, for whoever is shown
+        in this scene, is put to the scene as a beat (Context.place_commitment), as the line's ruling
+        gave it. Each is kept in the ledger, once, for whoever is shown
         the play's things (record.account 'planner')."""
         from sim import ledger
         for p in promises:
@@ -1127,9 +1126,7 @@ Here are this character's goals:
                     and self.__class__.__name__ == 'NarrativeCharacter'):
                 task = Task(what[:40], what, f'said so to {other.name}', [self], None, termination=f'{what}: done',
                             start_time=self.context.simulation_time, duration=1)
-                significance = self.context.evaluate_commitment_significance(self, other, task)
-                placed = bool(self.context.place_commitment(self, task, significance))
-                kind = 'standing' if significance == 'STANDING' else kind   # 'stay here', rated a rule to keep
+                placed = bool(self.context.place_commitment(self, task))
             # kept, of every kind, once: a promise to do a thing now that the scene did not take up as a
             # beat is still an agreement ('a page in his best hand' was struck from the next set-up
             # as never promised), and one said again is the same promise (one was kept three times)
@@ -1173,8 +1170,6 @@ Here are this character's goals:
         self.visible_result = ''
             
         leaving = bool(getattr(act, 'leaves', False)) and self.context.current_scene is not None
-        if leaving and not self.context.exit_allowed(self, act):
-            act.leaves, leaving = None, False   # the line or deed is played; the scene goes on
         if leaving and act_mode != 'Move' and (getattr(act, 'then_move', '') or '').strip() and isinstance(act.leaves, list):
             # a line or deed that ends in a walk the whole cast takes together: as with a Move
             # (below), the scene goes with them and nobody has left it

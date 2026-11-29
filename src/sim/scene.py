@@ -2,8 +2,8 @@
 
 A scene was assembled from parts that did not know about each other: a schedule of tasks, each
 with an end test of its own (Character.test_termination); conversations that ended on a rating
-and a line count (Character.natural_dialog_end); exits held by a count of tasks
-(Context.exit_allowed); and a planned ending that ended nothing, and was only judged afterwards.
+and a line count (Character.natural_dialog_end); exits held by a count of tasks (no longer:
+an actor's exit is its own, 2026-11-29); and a planned ending that ended nothing, and was only judged afterwards.
 So a scene that had arrived went on (rubbish bins searched twice after the page had been read),
 and one that had not could empty on a spoken line.
 
@@ -30,7 +30,7 @@ The owner holds the scene's sheet and is asked, as the scene is played, where it
 
 What reads it: Context.run_scene (the beats; the scene is over), Character.clear_task_if_satisfied
 (the beat is done), Character.natural_dialog_end (the talk is over), Character.acts (a line said
-to someone is handed to converse) and Context.exit_allowed. Where the owner has nothing to say
+to someone is handed to converse). Where the owner has nothing to say
 (no outcomes could be written, a reply that cannot be read) each of those does what it did
 before. The record of what the scene came to is still the after-scene check
 (Context.check_post_state_ambiguity); the sheet's final state is traced beside it.
@@ -66,9 +66,8 @@ Three things found in eight scenes of 2026-11-17 (logs/review-20261117) and chan
     playing on was let begin such a beat, for its lines: it then asked again what had just been
     settled ('does your low way still stand?'). There too it is not begun, and the planner is the
     one asked; the scene plays on through the beats that are its people's own business
-  - the cast walked out with an outcome still open: an exit that empties the stage waits for
-    the outcomes as well as the beats, unless the beat being played is itself the leaving
-    (Context.exit_allowed)
+  - the cast walked out with an outcome still open. (An exit was held for the outcomes and the
+    beats until 2026-11-29; now an actor's exit is its own, and the scene ends with it.)
 
 Off with the ablation switch 'scene_owner'. An unplanned play has no scenes and no owner.
 """
@@ -161,8 +160,6 @@ The proposals:
 Write three to six beats, in the order they are to be played. A beat is one thing one character sets out to do; whoever it is put to answers it as they will.
 - Take a proposal as it stands wherever you can: give its number as "from" and leave "name", "what" and "done_when" empty.
 - Two beats never go after the same thing. Where two proposals ask for, offer or do the same thing (in the same words or in others, by the same character or by both), keep one and drop the other. A proposal that is a later stage of the same demand ("ask", then "press", then "hold to it") is the same thing.
-- A beat is played on the stage as it stands: with what its character holds, what lies here, what another holds and might give, and what a place of this kind gives. A proposal that uses, hands over, reads out, counts or points at a thing the stage does not show cannot be played as it is written: drop it, or, where the scene needs what it was for, write a new beat in its place in which the character looks for the thing or asks after it. A proposal that needs a thing another person holds becomes a beat that asks them for it. No new beat needs what is not here.
-- A beat is something its character can set about when the scene opens, or once an earlier beat is played. It does not rest on a thing not yet found being found, on a writing its character has not read, or on what another character will do. Where the scene's matter needs a find, the beat is the search, for whoever has cause to search that place; a proposal that rests on the find, or on another's doing, is dropped.
 - Each 'happens' outcome is a matter to be settled, and needs a beat that brings it to a head: someone asks for it, offers it, presses it or does the thing that forces an answer. If no proposal does, write a new beat for the character who most wants it settled: "from" is null, and it is written from what that character wants and knows, never from what another keeps back. No beat says which way the matter falls, or what the one it is put to answers or does.
 - Keep the beats that are a character's own business and ask nothing of anyone else (work in hand, a joke, something offered, shown or told): the people are seen in those. A scene is not only its ending.
 - Order: what a later beat needs comes before it; the beats that bring about the ending come late; a beat that takes anyone away from this place is the last of all. Every character who proposed has a beat, and none has more than two running.

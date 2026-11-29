@@ -7,8 +7,7 @@ and lasts until the next load. Everything is enabled by default.
   stance       LLM emotional stance (characters keep the default stance)
   drive_appraisal  drives that move with events (sim/cognitive/drives.py); off, they rest at their baselines
   scene_owner      the owner of a scene while it is played (sim/scene.py); off, tasks, talks and exits end as they did before it
-  owner_beats      with an owner, a beat is played as the owner arranged it; off, each beat is looked at again
-                   before it is played (NarrativeCharacter.refresh_task), as it is where there is no owner
+  owner_beats      with an owner, a beat whose matter was got already in an earlier talk is skipped (Owner.already_done)
   keeper           the world-keeper (sim/keeper.py): a thing a deed makes is modelled for how it behaves in time;
                    off, it is simply there
 """

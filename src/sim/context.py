@@ -1873,8 +1873,7 @@ Respond with these lines only:
         self.scene_integrated_task_plan_index = 0 # using explicit index allows cog cycle to insert tasks!
         self.scene_task_budget = len(self.scene_integrated_task_plan)  # see place_commitment
         self.send_plan()
-        # where the scene stood when its tasks were planned: a task is looked at again
-        # (refresh_task) only in the light of what has happened since
+        # where the scene stood when its tasks were planned (Character.test_termination reads what has happened since)
         self._scene_plan_mark = (len(self.scene_events), len(self.transcript))
         trace.event('scene_plan', entries=[{'actor': e['actor'].name, 'task_id': e['task'].id, 'task': e['task'].name}
                                            for e in self.scene_integrated_task_plan])
@@ -1890,14 +1889,6 @@ Respond with these lines only:
                 # the scene has had its lines, or has nowhere left to arrive: of what is left only a leaving is played
                 trace.event('task_skipped', character=scene_task['actor'].name, task=scene_task['task'].name,
                             why='the scene has nowhere left to arrive' if self.owner.spent else 'the scene has had its lines')
-                self.scene_integrated_task_plan_index += 1
-                continue
-            pending = len(self.scene_integrated_task_plan) - self.scene_integrated_task_plan_index
-            if scene_task.get('optional') and pending > self.scene_task_budget:
-                # an optional (RELEVANT) commitment, and the scene is already over budget
-                logger.info(f"optional commitment skipped ({pending} pending > budget {self.scene_task_budget}): "
-                            f"{scene_task['actor'].name} {scene_task['task'].name}")
-                trace.event('optional_skipped', character=scene_task['actor'].name, task_id=scene_task['task'].id)
                 self.scene_integrated_task_plan_index += 1
                 continue
             character = scene_task['actor']
@@ -1916,20 +1907,16 @@ Respond with these lines only:
             task = scene_task['task']
             character.focus_goal = scene_task['goal']
             character.focus_goal.task_plan = [task]
-            # refresh task to ensure it is up to date with the latest information
-            # (not where the scene has an owner: the beats were arranged beside the sheet, and this
-            # look, which never saw the sheet, replaced the beat that carried the ending)
-            if not (scene_owner.owner_of(self) and ablation.enabled('owner_beats')):
-                task = character.refresh_task(task, self.scene_integrated_task_plan,
-                                              final_task=self.scene_integrated_task_plan_index == len(self.scene_integrated_task_plan)-1)
+            # the task is played as its character planned it (2026-11-29: it was looked at again just before, and
+            # replaced where a review found it overtaken: a check on a generated plan; the act answers what has happened)
             #await character.request_task_choice([task]) #not needed, cog_cycle will do it
             character.focus_task = Stack()
             character.focus_task.push(task)
             if scene_owner.owner_of(self):
-                self.owner.now = task   # the beat being played, as refreshed
+                self.owner.now = task   # the beat being played
             trace.event('scene_task', character=character.name, task_id=task.id, task=task.name,
                         planned_task_id=scene_task['task'].id, index=self.scene_integrated_task_plan_index,
-                        inserted=scene_task.get('inserted_at') is not None, optional=bool(scene_task.get('optional')))
+                        inserted=scene_task.get('inserted_at') is not None)
             self.scene_history.append(f'{character.name} {task.to_string()}') # should this be after cognitive cycle? But what if spontaneous subtasks are generated?
             #self.message_queue.put({'name':'', 'text':f''})
             await asyncio.sleep(0.2)
@@ -3044,48 +3031,6 @@ End your response with: </end>""")]
                 decisions.append({'character': str(entry['character']).strip(), 'decision': str(entry['decision']).strip(), 'choices': choices[:3]})
         return decisions[:1]
 
-    EXIT_HOLDS = 2   # times a scene's open outcome may hold an exit
-
-    def exit_allowed(self, character, act):
-        """Whether `character` may go out of the scene with this act. An exit that leaves one
-        person or nobody on stage ends the scene, so it waits until the scene has been played:
-        no planned task is left but ones that are themselves a leaving (Task.leaves, which are
-        played last). A danger on the cast lifts this. ('Agreed, water first' marked as leaving
-        ended a scene after one task of six; at half played, 'want to go find out?' ended one
-        with four of six unplayed.) A count, not a model's opinion of whether the scene feels over."""
-        scene = self.current_scene
-        plan = self.scene_integrated_task_plan or []
-        if scene is None or not plan:
-            return True
-        party = act.leaves if isinstance(getattr(act, 'leaves', None), list) else []
-        on_stage = [c for c in self.actors + self.extras + self.npcs
-                    if getattr(c, 'current_scene', None) is scene and not stage.off_stage(c)]
-        if len(on_stage) < 2 or len([c for c in on_stage if c is not character and c not in party]) > 1:
-            return True   # the scene goes on without it
-        # and, where the scene has an owner, until nothing it was to arrive at is still open,
-        # unless the beat being played is itself the leaving (an ending may be the going: 'they
-        # set out together for the spring'). Two walked off to a spring from a talk, the branch
-        # one of them was to take up still lying there.
-        owner = scene_owner.owner_of(self)
-        waits = (owner is not None and not owner.winding and not getattr(owner.current_task(), 'leaves', False)
-                 and any(o['kind'] == 'happens' and o['state'] == 'open' for o in owner.outcomes))
-        # An open outcome holds an exit twice in a scene and no more. What is still open may be
-        # the going itself, or something the stage will not let be done: held without limit, two
-        # people announced their leaving seventeen times in one scene and sat down in the next,
-        # their planned ending ('he points to the gap, she matches his first steps') never allowed.
-        if waits and not self.staying_tasks_left():
-            owner.exit_holds = getattr(owner, 'exit_holds', 0) + 1
-            if owner.exit_holds > self.EXIT_HOLDS:
-                trace.event('exit_released', character=character.name, held=owner.exit_holds - 1,
-                            open=[o['text'] for o in owner.outcomes if o['kind'] == 'happens' and o['state'] == 'open'])
-                waits = False
-        allowed = (not self.staying_tasks_left() and not waits) or stage.tempo(character) == 'urgent'
-        # (staying_tasks_left is 0 once the scene's owner has closed it: a scene that has arrived may be left)
-        if not allowed:
-            trace.event('exit_held', character=character.name, played=self.scene_integrated_task_plan_index + 1, planned=len(plan),
-                        why='an outcome is still open' if waits and not self.staying_tasks_left() else 'beats are still to be played')
-        return allowed
-
     def staying_tasks_left(self):
         """How many of the scene's planned tasks are still to be played here: those after the one
         being played that do not themselves take anyone out of the scene (Task.leaves)."""
@@ -3188,95 +3133,12 @@ What unified central dramatic question emerges from these proposals?
                     "setting": self.current_state, "drives": drives or 'not given', "left_out": ''}
         strip = lambda reply: re.sub(r'^\s*#(question|stakes|tension|success|failure|role)\b.*$', '', reply or '', flags=re.M).strip()
         response = self.llm.ask(bindings, prompt, max_tokens=480, stops=['</end>'], tag='merge_central_narratives')
-        left_out = self.drives_left_out(strip(response), drives) if response and drives else []
-        if left_out:
-            # the play as written gave these people wants that the question has no place for
-            # (lost: a mystery and a romance planned as berries, boar, wolf): written once more
-            bindings['left_out'] = ("**A first draft of the question left these out; this one gives each a place:**\n"
-                                    + '\n'.join(f"- {who}: {want}" for who, want in left_out) + '\n')
-            again = self.llm.ask(bindings, prompt, max_tokens=480, stops=['</end>'], tag='merge_central_narratives')
-            trace.event('plan_drives', left_out=[f'{who}: {want}' for who, want in left_out], rewritten=bool(again),
-                        before=response[:600], after=(again or '')[:600])
-            response = again or response
         if response:
             # the paragraph for the planning prompts and the audience; its elements, taken from
             # the tagged lines, for each actor's notes (Screenplay.story_for)
             self.screenplay.set_question(response)
             trace.event('central_question', **{k: v for k, v in self.screenplay.question.items() if k != 'text'})
         return self.central_narrative
-
-    def drives_left_out(self, question, drives):
-        """Which of the cast's wants (from the play file) the central question gives no place to:
-        [(name, want)]. [] when all have one, or when the check cannot be read."""
-        reply = self.llm.ask({'question': question, 'drives': drives}, [UserMessage(content="""A play's central dramatic question has been written. Below it is what each character wants, as the play's author wrote it.
-
-<question>
-{{$question}}
-</question>
-
-<wants>
-{{$drives}}
-</wants>
-
-For each want, decide whether the question and its stakes, roles and tensions give it a place: could a scene that pursues this want be part of answering the question? A want for water, food, rest or safety from danger has a place in any play about survival. A want to solve a mystery, to find love or belonging, or for adventure has a place only if the question or its tensions speak of it.
-
-Answer in JSON only, listing the wants that have NO place (an empty list if every want has one):
-{"left_out": [{"name": "<character>", "want": "<the want, in a few of its own words>"}]}
-End your response with: </end>""")], tag='plan_serves_drives', temp=0.1, stops=['</end>'], max_tokens=200)
-        found = json_reply.parse(reply) if reply else None
-        names = {c.name for c in self.actors}
-        return [(e['name'], e['want']) for e in json_reply.items(found, 'left_out', fields=('name', 'want')) if e['name'] in names]
-
-    async def request_act_choice(self, act_data):
-        """Request an act choice from the UI - following request_goal_choice pattern"""
-        request=False
-        for actor in self.actors:
-            if not actor.autonomy.act:
-                request=True
-        if not request:
-            return act_data
-        print(f"DEBUG: Context.request_act_choice called with act_data: {act_data.get('act_title', 'unknown')} (act #{act_data.get('act_number', 'unknown')})")
-        
-        # Send choice request to UI
-        choice_request = {
-            'text': 'act_choice',
-            'choice_type': 'act',
-            'act_data': act_data
-        }
-        
-        # Drain any old responses from the queue
-        while not self.choice_response.empty():
-            _ = self.choice_response.get_nowait()
-        
-        # Send choice request to UI
-        print(f"DEBUG: Context putting act_choice message on queue: {choice_request['text']}")
-        self.message_queue.put(choice_request)
-        await asyncio.sleep(0)
-        
-        # Wait for response with timeout
-        waited = 0
-        while waited < 600.0:
-            await asyncio.sleep(0.1)
-            waited += 0.1
-            if not self.choice_response.empty():
-                try:
-                    response = self.choice_response.get_nowait()
-                    if response and response.get('updated_act'):
-                        new_act = response['updated_act']
-                        valid, reason = self.validate_narrative_act(new_act, require_scenes=True)
-                        if not valid:
-                            print(f'Invalid act: {reason}')
-                            return act_data
-                        return new_act
-                    elif response and response.get('selected_id') is not None:
-                        # If UI just confirmed without changes
-                        return act_data
-                except Exception as e:
-                    print(f'Context request_act_choice error: {e}')
-                    break
-        
-        # If we get here, either timed out or had an error - return original
-        return act_data
 
     def validate_narrative_json(self, json_data: Dict[str, Any], require_scenes=True) -> tuple[bool, str]:
         """
@@ -3696,68 +3558,6 @@ After the framework, repeat four of its elements on lines of their own, exactly 
         return '\n'.join(formatted_task_plan)
     
 
-    SIGNIFICANCE = """Someone in a scene of an improvised play has just said they will do something. Decide whether the play gives it a beat: one thing the character sets out to do now, in this scene, that can be seen done.
-
-<the_scene>
-{{$current_scene}}
-</the_scene>
-
-<the_beats_planned>
-{{$scene_integrated_task_plan}}
-</the_beats_planned>
-
-<what_has_happened_in_the_scene>
-{{$scene_history}}
-</what_has_happened_in_the_scene>
-
-<the_talk>
-{{$transcript}}
-</the_talk>
-
-<the_commitment>
-{{$name}}, talking with {{$target_name}}: {{$commitment_task}}
-</the_commitment>
-
-Answer with the first of these that fits:
-1. NOISE: not a real commitment to act now (a hypothetical, an opinion, a plan already settled said again, chatter), or nothing to do with this scene.
-2. REDUNDANT: a planned beat already does it, or it has already been done.
-3. STANDING: there is nothing to set out on now. It is only something to keep up or to hold back from for as long as it lasts (stay here, wait, keep watch, keep hold of a thing, keep to someone's side, say no more of it), or something for later or for if a thing happens (tomorrow, after they have eaten, if it comes closer). However much it matters, it is kept as a promise and is not a beat. Something they set out on now (a walk, a search, a meal, a rest, a telling) is not this, however long it takes and whoever goes along.
-4. CRUCIAL: the scene cannot reach where it is heading without it.
-5. SIGNIFICANT: it changes what happens between the characters, or moves the play's question.
-6. RELEVANT: anything else that fits the scene, such as a small errand or chore, to be played if there is room.
-Respond with the one word.
-End your response with </end>
-"""
-
-    def evaluate_commitment_significance(self, character:Character, other_character:Character, commitment_task:Task):
-        """How much a commitment made in a dialog matters to the scene (place_commitment). (The
-        prompt was 13k characters for a one-word answer, the scene given as its whole JSON; the
-        levels overlapped, RELEVANT and SIGNIFICANT both 'relevant and unique', and CRUCIAL was in
-        one of its two lists: fetching water came back SIGNIFICANT. And a promise to keep or to hold
-        back from, 'stay put tonight', came back SIGNIFICANT and was made a beat that nobody could
-        play: STANDING is what matters and is not a beat.)"""
-        scene = self.current_scene or {}
-        scene_text = '\n'.join(x for x in (scene.get('scene_title', ''), f"Set-up: {scene.get('pre_narrative', '')}" if scene.get('pre_narrative') else '',
-                                           f"What it is to settle: {scene.get('post_narrative', '')}" if scene.get('post_narrative') else '') if x) or 'no scene'
-        response = self.llm.ask({"name": character.name,
-                               "target_name": other_character.name,
-                               "commitment_task": commitment_task.to_string(),
-                               "current_scene": scene_text,
-                               "scene_integrated_task_plan": self.format_scene_integrated_task_plan() if self.scene_integrated_task_plan else "none",
-                               "scene_history": '\n'.join(self.scene_events[-12:]) or 'nothing yet',
-                               "transcript": character.actor_models.get_actor_model(other_character.name, create_if_missing=True).dialog.get_transcript(8)},
-                                [UserMessage(content=self.SIGNIFICANCE)], max_tokens=100, stops=['</end>'], tag='evaluate_commitment_significance')
-        return self.parse_significance(response)
-
-    SIGNIFICANCE_LEVELS = ('NOISE', 'REDUNDANT', 'STANDING', 'RELEVANT', 'SIGNIFICANT', 'CRUCIAL')
-
-    @staticmethod
-    def parse_significance(response):
-        """First word of the reply as a significance level, else NOISE. (Substring tests read
-        'insignificant' as SIGNIFICANT, 'irrelevant' as RELEVANT, any chatty 'crucial' as CRUCIAL.)"""
-        words = re.findall(r'[A-Za-z]+', response or '')
-        level = words[0].upper() if words else ''
-        return level if level in Context.SIGNIFICANCE_LEVELS else 'NOISE'
 
     def add_event(self, text, doer=None, witnesses=None, also=(), lasting=None):
         """Record a concrete physical event (see recent_events), with who saw it.
@@ -3984,24 +3784,17 @@ End your response with </end>
     def recent_events_text(self, n=6):
         return '\n'.join(list(self.recent_events)[-n:]) or 'Nothing yet.'
 
-    def place_commitment(self, character, task, significance, goal=None):
-        """Put a commitment from a dialog into the running scene's task plan. Returns True if
-        placed. A scene may grow, but not without end: the whole plan (tasks done and to come)
-        is held to a multiple of the length it started with:
-          CRUCIAL      up to 2x
-          SIGNIFICANT  up to 1.5x
-          RELEVANT     up to 1.25x, as an optional entry that run_scene skips if the scene is
-                       over budget by the time it comes up
-          REDUNDANT / NOISE  dropped
-          STANDING     no beat: a promise to keep up, to hold back from or for later is nothing to
-                       play now (those who made and heard it keep it as what is owed between them)
-        A beat made here is the deed that was promised, with a few lines to get to it and no
-        talk of its own (task.from_talk; Character.natural_dialog_end): 'search the back room',
-        played as any beat, opened fourteen lines before anyone went.
-        (The cap used to count only the tasks still to run, so a scene that kept completing
-        tasks kept accepting new ones: a 3-beat scene ran 18 tasks.)
-        Several commitments from one dialog run in the order given (each was inserted at
-        index+1, so they ran in reverse). Every drop is logged."""
+    COMMITMENT_ROOM = 1.5   # a scene's plan, tasks done and to come, may grow to this many times its length at the start
+
+    def place_commitment(self, character, task, goal=None):
+        """Put a promise to do something now, read from a line (resolver promises), into the running scene's task plan
+        as a beat. Returns True if placed. Every such promise is taken as given (2026-11-29: no model judges whether it
+        matters; that was a check that could reject what the line's ruling generated). A scene may grow, but not
+        without end: the whole plan, tasks done and to come, is held to COMMITMENT_ROOM times its length at the start,
+        a count and not a judgement (the cap had counted only tasks still to run, and a 3-beat scene ran 18 tasks).
+        A beat made here is the deed that was promised, with a few lines to get to it and no talk of its own
+        (task.from_talk; Character.natural_dialog_end). Several from one line run in the order given. Every drop is
+        logged."""
         plan = self.scene_integrated_task_plan
         goal = goal or character.focus_goal
         why = None
@@ -4009,18 +3802,14 @@ End your response with </end>
             why = 'no running scene'
         elif goal is None:
             why = 'no goal to attach it to'
-        elif significance in ('NOISE', 'REDUNDANT', 'STANDING'):
-            why = significance
-        if why is None:
-            budget = max(1, self.scene_task_budget or len(plan))
-            limit = {'CRUCIAL': 2.0, 'SIGNIFICANT': 1.5, 'RELEVANT': 1.25}[significance] * budget
+        else:
+            limit = self.COMMITMENT_ROOM * max(1, self.scene_task_budget or len(plan))
             if len(plan) >= limit:
-                why = f'{significance} but the scene already has {len(plan)} tasks (limit {limit:g})'
+                why = f'the scene already has {len(plan)} tasks (limit {limit:g})'
         if why:
             logger.info(f'commitment dropped ({why}): {character.name} {task.name}')
             trace.event('commitment', character=character.name, task_id=task.id, task=task.name,
-                        description=task.description, significance=significance, placed=False, reason=why)
-            print(f'{character.name} commitment dropped ({why}): {task.name}')
+                        description=task.description, placed=False, reason=why)
             return False
         index = self.scene_integrated_task_plan_index
         pos = index + 1
@@ -4028,15 +3817,10 @@ End your response with </end>
             pos += 1
         task.from_talk, task.talk_turns = True, 0
         entry = {'actor': character, 'goal': goal, 'task': task, 'inserted_at': index}
-        if significance == 'RELEVANT':
-            entry['optional'] = True
         plan.insert(pos, entry)
-        label = 'optional ' if entry.get('optional') else ''
-        print(f'{character.name} new {label}committed task ({significance}): {task.name}')
-        logger.info(f'commitment placed ({significance}{", optional" if label else ""}): {character.name} {task.name}')
+        logger.info(f'commitment placed: {character.name} {task.name}')
         trace.event('commitment', character=character.name, task_id=task.id, task=task.name,
-                    description=task.description, significance=significance, placed=True,
-                    optional=bool(entry.get('optional')), position=pos)
+                    description=task.description, placed=True, position=pos)
         return True
 
     def repair_xml(self, response, error):
