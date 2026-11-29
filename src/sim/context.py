@@ -2371,7 +2371,7 @@ In writing this act:
                                  "previous_acts": self.screenplay.so_far() or 'None: this is the first act.',
                                  "facts": ((self.screenplay.facts_note(knowing=self.knowing, answers=self.screenplay.answers) + "\n")
                                            if self.screenplay.facts_note() else ''),
-                                 "plan_guidance": survival.PLAN_GUIDANCE if survival.config(self) else '', "rejected": ''}
+                                 "plan_guidance": survival.plan_guidance() if survival.config(self) else '', "rejected": ''}
         # The act that is performed is held to the same form as a character's draft of one
         # (validate_narrative_act); it had been checked for its dates alone, and a scene with
         # no speaking order or no cast reached the scene loop. One more try with the reason.
@@ -2458,8 +2458,7 @@ In writing this act:
 
 - What the episode settles is the central question, or as much of it as these characters can bring about themselves, here, by what they do to and with each other: something between them, not a single errand. It is shown in an act, not announced.
 - Use only what the setting and the characters give you. Invent no object, sound, creature or event.
-- """ + survival.PLAN_GUIDANCE + """
-- What the characters do to settle it must be something this world lets them do: where places are listed below, the actions named at each are what can be done there (a thing can be handed over only if it can first be picked up or carried).
+""" + (f"- {survival.plan_guidance()}\n" if survival.plan_guidance() else "") + """- What the characters do to settle it must be something this world lets them do: where places are listed below, the actions named at each are what can be done there (a thing can be handed over only if it can first be picked up or carried).
 - What it leaves open is a larger question this episode cannot answer (how they came to be here, what this place is, what lies beyond it). It may be touched on; it is not answered, and nobody pretends it has been.
 - The last image is what the audience is left looking at: one act or picture that shows what was settled without anyone saying it, with the open question still standing behind it.
 - Facts are what lies behind this play: what you, the director, know to be so, so that everything found or said later fits together. Settle two or three, or none if nothing lies behind this play. Each is ONE thing: either a single thing that happened before the play began (who did what, once, where), or a standing condition of this world, said as a condition. Never a habit ("always", "every time", "whenever"), never what anyone will do or feel in the play, never how the play comes out: the acts are the characters' to make. Use only these people, these places and the kinds of thing this world has. A fact names no person who is not listed above, and turns on nothing this world cannot hold or hand over: what can be owned, given or signed over is what the actions listed at the places below allow, whole and as named (a farm, not a part of one). It says nothing of what can or cannot be done from now on. Say who knows each: names from the characters, or nobody. At most one may be what lies behind the open question (it may be a rule of this world rather than an answer): mark it open, and this episode will not reveal it.

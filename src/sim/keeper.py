@@ -45,6 +45,9 @@ KEEPER_GUIDANCE = """Laws of every world you keep:
 - Everything takes time, and only what an ordinary person often fails at may fail: give a chance below 1 for that alone.
 - What is settled stays settled. You may add a state, a way of changing or a need to a model; you do not take back what a model already says.
 - A model says what a thing is like, never what anyone will do with it or how the play goes."""
+# World guidance in the keeper's laws (sim/resolver.py WORLD_GUIDANCE): with ATWAP_GUIDANCE=off these two are left out.
+KEEPER_WORLD = ("- It is the world the setting describes. What an ordinary person could do there with their body and what is at hand can be done; what they could not, cannot, however the deed is worded.\n",
+                "- Nothing comes from nothing. A thing that is made is made from things that are on the stage, or is something the record below already speaks of as there, or is something a place of that kind plainly has lying about (a stone on a hillside, a chair in a cafe). A thing nobody would expect there, and that nothing has mentioned, is not there.\n")
 
 ASK = """You keep the physical world of an improvised play. A character is about to do something the world cannot yet place. Decide, now, how the world works for this deed, and no further than the deed needs.
 
@@ -268,6 +271,11 @@ def consider(context, character, deed):
     for with_catalogue, without in FREE:
         assert with_catalogue in ask, 'keeper: a catalogue part of ASK was not found'
         ask = ask.replace(with_catalogue, without)
+    from sim import resolver
+    if not resolver.world_guidance():
+        for part in KEEPER_WORLD:
+            assert part in ask, 'keeper: a world guidance part of ASK was not found'
+            ask = ask.replace(part, '')
     reply = context.llm.ask({}, [UserMessage(content=ask.format(
         world=' '.join((context.initial_state or '').split()), tracks=_tracks(context), stage=_stage(context, character),
         lately='\n'.join(context.witnessed(character, n=8)) or 'Nothing yet.',

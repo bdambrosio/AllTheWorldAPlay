@@ -51,6 +51,12 @@ PLAN_GUIDANCE = ("What happens to bodies is played, when the scene is played, ne
              "what has been chosen, said, refused, found out or lost between them.")
 
 
+def plan_guidance():
+    """PLAN_GUIDANCE, or '' with ATWAP_GUIDANCE=off: it is world guidance (sim/resolver.py WORLD_GUIDANCE)."""
+    from sim import resolver
+    return PLAN_GUIDANCE if resolver.world_guidance() else ''
+
+
 # How likely a deed is to go as its doer means, as the resolver says it; the engine draws (resolver._draw).
 LIKELY = {'rare': 0.05, 'unlikely': 0.2, 'as likely as not': 0.5, 'likely': 0.8, 'almost certain': 0.95}
 

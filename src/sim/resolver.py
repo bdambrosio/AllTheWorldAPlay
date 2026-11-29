@@ -21,6 +21,7 @@ Tested offline on 225 recorded deeds (logs/review-20261120/resolver): Claude Opu
 seconds a call."""
 from __future__ import annotations
 
+import os
 import re
 
 from sim import ablation, errors, ledger, ruling, stage, survival, world
@@ -285,7 +286,7 @@ def _ask(context, character, act, note=''):
     to = getattr(act, 'leaves_to', None)
     leaves = '' if not getattr(act, 'leaves', None) else \
         f"\nIts actor marks it as going out of the scene{' with ' + ', '.join(c.name for c in party) if party else ' alone'}{', for ' + to if to else ''}.\n"
-    prompt = RESOLVE.format(world=f"{' '.join((context.initial_state or '').split())}\nThis world keeps count of: {keeper._tracks(context)}.",
+    prompt = guided(RESOLVE).format(world=f"{' '.join((context.initial_state or '').split())}\nThis world keeps count of: {keeper._tracks(context)}.",
                             stage=record.of(context, character, people(context, character), full=True), scene=scene,
                             name=character.name, deed=act.action, leaves=leaves) + note
     reply = context.llm.ask({}, [UserMessage(content=prompt)], tag='stage.resolve_deed', temp=0.2, stops=['</end>'], max_tokens=700)
@@ -414,6 +415,65 @@ Answer in JSON only, in this form:
   "retold": "<the words that tell again as news what is already in told; else empty>",
   "promises": [{{"who": "<who is to do it>", "what": "<what, in a few words>", "kind": "<now, standing or later>"}}],
   "names": ["<each person the words tell the hearers the name of, as the cast names them>"]}}"""
+# World guidance (ATWAP_GUIDANCE): the parts of the guidance above that say how a world of this kind goes, written by
+# Claude, not given by the author (Bruce, 2026-11-29: guidance is information for a generator, to be kept minimal). With
+# ATWAP_GUIDANCE=off each part below is left out of the deed and line prompts, or, where a bullet also carries the
+# answer's form, cut to that form; the rest (the stage is the truth, the forms, time, chance, the page and the effects
+# as one account) is always sent. On (the default) the prompts are as they were. Keyed by each bullet's opening words.
+WORLD_GUIDANCE = {
+    'Every deed is played:': '- Every deed is played: say what happens when it is tried. It is the world the setting describes.',
+    'The stage above is the truth of who holds what': '- The stage above is the truth of who holds what, and of every thing the play has so far had to do with.',
+    'The stage is the truth of who holds what': '- The stage is the truth of who holds what, and of every thing the play has so far had to do with.',
+    'A deed works with what its doer holds': '- A thing that lies at another place, however near, is not here: nobody picks it up from where they stand.',
+    'Ordinary handling of a thing': '- Reading a writing aloud gives what it says to everyone here who hears it; read silently, it is the reader\'s alone.',
+    'Eating or drinking part of a thing': '',
+    'A thing that leaves the play by the deed': '- A thing that leaves the play by the deed (eaten, drunk, burnt, sold to someone outside the scene) is a gone effect: it is then nowhere.',
+    'Words reach someone who is not here': '- Words that reach someone who is not here are a sent effect.',
+    'A touch is done as it is written': '',
+    'Nobody is moved, held back': '',
+    'A new thing comes from somewhere': '',
+    'What a person plainly has on': '',
+    'A thing the deed reaches for, looks for or uses': ('- A thing the deed reaches for, looks for or uses that the stage does not hold is settled by this deed: it is '
+        'there, a new effect from the place; or it is put to chance, as below; or the try finds none, the page shows the try and '
+        'that nothing is there, and an absent effect says what was not found. What the stage lists as found not to be here was '
+        'looked for already and is not here: a try for it finds none again, unless the deed itself makes it from what is here.'),
+    'A deed may go to, or make, a place the stage does not name': ('- A deed may go to, or make, a place the stage does not name, inside or beside a named one: '
+        'say it as a place effect, and it is there from then on; going there is a goes effect to the name you gave it.'),
+}
+# in the answer's form, the one clause of world guidance
+WORLD_FORM = (('; never from what another person holds>', '>'),)
+
+
+def world_guidance():
+    """Whether the world guidance is sent: ATWAP_GUIDANCE=off leaves it out (default on)."""
+    return os.environ.get('ATWAP_GUIDANCE', 'on').strip().lower() not in ('off', '0', 'no', 'false')
+
+
+def guided(template):
+    """The prompt template with the world guidance in or out (WORLD_GUIDANCE). Bullets are matched by their opening
+    words within 'How this world works:'; a key that matches nothing is an error in this table, not in the prompt."""
+    if world_guidance():
+        return template
+    head, rest = template.split('How this world works:', 1)
+    end = min(i for i in (rest.find('\nThe words:'), rest.find('\nAnswer in JSON')) if i >= 0)
+    bullets, used = [], set()
+    for b in rest[:end].split('\n- '):
+        key = next((k for k in WORLD_GUIDANCE if b.lstrip('- ').startswith(k)), None)
+        if key is None:
+            bullets.append(b)
+            continue
+        used.add(key)
+        if WORLD_GUIDANCE[key]:
+            bullets.append(WORLD_GUIDANCE[key][2:])
+    missing = [k for k in WORLD_GUIDANCE if k not in used and not k.startswith('The stage')]
+    assert not missing, f'world guidance not found in the prompt: {missing}'
+    out = head + 'How this world works:' + '\n- '.join(bullets) + rest[end:]
+    for old, new in WORLD_FORM:
+        assert old in out, f'world form clause not found: {old}'
+        out = out.replace(old, new)
+    return out
+
+
 ACT_NOW = """The stage is the truth of now: who is here, how each body is, who holds what, what lies here, and whose doing each trace and each state of a thing is.
 <stage>
 {stage}
@@ -476,7 +536,7 @@ def resolve_words(context, speaker, words, listener=None, about=None, deed=''):
     lived = '\n'.join(filter(None, [f"It opened: {direction['setup']}" if direction.get('setup') else '', *context.witnessed(speaker, n=16)])) or 'Nothing yet.'
     missing = speaker.does_not_know() if hasattr(speaker, 'does_not_know') else []
     hearer = getattr(listener, 'name', 'the others')
-    rules = ACT_GUIDANCE.format(world=f"{' '.join((context.initial_state or '').split())}\nThis world keeps count of: {keeper._tracks(context)}.",
+    rules = guided(ACT_GUIDANCE).format(world=f"{' '.join((context.initial_state or '').split())}\nThis world keeps count of: {keeper._tracks(context)}.",
                              name=speaker.name, listener=hearer)
     now = ACT_NOW.format(stage=about or record.of(context, speaker, others, full=True), name=speaker.name, listener=hearer, lived=lived,
                          told='\n'.join(f'- {t}' for t in told_to(context, speaker, listener)) or 'Nothing yet.',
