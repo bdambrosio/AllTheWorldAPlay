@@ -268,6 +268,11 @@ def _backends(context):
     return out
 
 
+# Five answers in their line forms run to about 900 tokens: at 1100 (1300 for a later part) GLM-5.3 replies were cut
+# off or empty (finish 'length'), and the play went on with nothing behind its question (lost-20261129-122756).
+ANSWER_TOKENS = 2400
+
+
 def _ask(llm, prompt, tag, max_tokens):
     from utils.Messages import UserMessage
     return (llm.ask({}, [UserMessage(content=prompt)], tag=tag, temp=0.7, stops=['</end>'], max_tokens=max_tokens) or '').replace('</end>', '').strip()
@@ -298,7 +303,7 @@ def settle(context, setting, people, places, leads):
     prompt = ANSWERS.format(**base, person_rule=PERSON if with_person else NO_PERSON)
     candidates = []
     for name, llm, tag in _backends(context):
-        candidates += read_answers(_ask(llm, prompt, tag, 1100), by=name)
+        candidates += read_answers(_ask(llm, prompt, tag, ANSWER_TOKENS), by=name)
     if not candidates:
         trace.event('director_failed', step='answers')
         return ''
@@ -877,7 +882,7 @@ def settle_next(context, sketch, parts, standing, told=(), opens=None):
     prompt = ANSWERS_NEXT.format(**base)
     candidates = []
     for name, llm, tag in _backends(context):
-        for line in _lines('answer', _ask(llm, prompt, tag, 1300)):
+        for line in _lines('answer', _ask(llm, prompt, tag, ANSWER_TOKENS)):
             f = _fields(line)
             if len(f) > 2 and f[1]:
                 none = lambda v: '' if v.lower().strip(' .') in ('', 'none', 'nobody') else v

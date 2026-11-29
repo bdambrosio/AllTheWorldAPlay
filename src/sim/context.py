@@ -3139,6 +3139,57 @@ What unified central dramatic question emerges from these proposals?
             trace.event('central_question', **{k: v for k, v in self.screenplay.question.items() if k != 'text'})
         return self.central_narrative
 
+    async def request_act_choice(self, act_data):
+        """Request an act choice from the UI - following request_goal_choice pattern"""
+        request=False
+        for actor in self.actors:
+            if not actor.autonomy.act:
+                request=True
+        if not request:
+            return act_data
+        print(f"DEBUG: Context.request_act_choice called with act_data: {act_data.get('act_title', 'unknown')} (act #{act_data.get('act_number', 'unknown')})")
+        
+        # Send choice request to UI
+        choice_request = {
+            'text': 'act_choice',
+            'choice_type': 'act',
+            'act_data': act_data
+        }
+        
+        # Drain any old responses from the queue
+        while not self.choice_response.empty():
+            _ = self.choice_response.get_nowait()
+        
+        # Send choice request to UI
+        print(f"DEBUG: Context putting act_choice message on queue: {choice_request['text']}")
+        self.message_queue.put(choice_request)
+        await asyncio.sleep(0)
+        
+        # Wait for response with timeout
+        waited = 0
+        while waited < 600.0:
+            await asyncio.sleep(0.1)
+            waited += 0.1
+            if not self.choice_response.empty():
+                try:
+                    response = self.choice_response.get_nowait()
+                    if response and response.get('updated_act'):
+                        new_act = response['updated_act']
+                        valid, reason = self.validate_narrative_act(new_act, require_scenes=True)
+                        if not valid:
+                            print(f'Invalid act: {reason}')
+                            return act_data
+                        return new_act
+                    elif response and response.get('selected_id') is not None:
+                        # If UI just confirmed without changes
+                        return act_data
+                except Exception as e:
+                    print(f'Context request_act_choice error: {e}')
+                    break
+        
+        # If we get here, either timed out or had an error - return original
+        return act_data
+
     def validate_narrative_json(self, json_data: Dict[str, Any], require_scenes=True) -> tuple[bool, str]:
         """
         Validates the narrative JSON structure and returns (is_valid, error_message)
