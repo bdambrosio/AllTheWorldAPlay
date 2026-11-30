@@ -439,9 +439,10 @@ Answer in JSON only, in this form:
 # Claude, not given by the author (Bruce, 2026-11-29: guidance is information for a generator, to be kept minimal). With
 # ATWAP_GUIDANCE=off each part below is left out of the deed and line prompts, or, where a bullet also carries the
 # answer's form, cut to that form; the rest (the stage is the truth, the forms, time, chance, the page and the effects
-# as one account) is always sent. Off is the default (Bruce, 2026-11-29: out of sample, 36 acts in four plays the guidance
-# was not written from, ranked blind, did as well without it: logs/review-20261129/outsample); ATWAP_GUIDANCE=on sends it
-# as it was. Keyed by each bullet's opening words.
+# as one account) is always sent. On is the default again (Bruce, 2026-11-29): off for a day, after an out-of-sample test
+# found it did as well without it (logs/review-20261129/outsample), the first play without it (lost-20261129-125339)
+# brought in possessions from nothing and traces by chance draws. ATWAP_GUIDANCE=off leaves it out.
+# Keyed by each bullet's opening words.
 WORLD_GUIDANCE = {
     'Every deed is played:': '- Every deed is played: say what happens when it is tried. It is the world the setting describes.',
     'The stage above is the truth of who holds what': '- The stage above is the truth of who holds what, and of every thing the play has so far had to do with.',
@@ -467,8 +468,8 @@ WORLD_FORM = (('; never from what another person holds>', '>'),)
 
 
 def world_guidance():
-    """Whether the world guidance is sent: only with ATWAP_GUIDANCE=on (default off)."""
-    return os.environ.get('ATWAP_GUIDANCE', 'off').strip().lower() in ('on', '1', 'yes', 'true')
+    """Whether the world guidance is sent: unless ATWAP_GUIDANCE=off (default on)."""
+    return os.environ.get('ATWAP_GUIDANCE', 'on').strip().lower() not in ('off', '0', 'no', 'false')
 
 
 def guided(template):

@@ -510,7 +510,7 @@ def apply(context, record):
     for t in part['stage']['told']:
         book.told.append({'who': t['who'], 'to': list(t.get('to') or []), 'fact': t['fact'], 'event': None})
     for p in part['stage']['promised']:
-        book.promised.append({'who': p['who'], 'to': list(p.get('to') or []), 'what': p['what'], 'kind': p.get('kind', 'later'), 'event': None})
+        book.promised.append({'who': p['who'], 'by': p.get('by'), 'to': list(p.get('to') or []), 'what': p['what'], 'kind': p.get('kind', 'later'), 'event': None})
     for s in part['stage']['standing']:
         book.standing.append({'fact': s['fact'], 'about': list(s.get('about') or []), 'known': list(s.get('known') or []),
                               'told': [dict(t) for t in s.get('told') or []],   # who has been told it on the stage, in the parts before

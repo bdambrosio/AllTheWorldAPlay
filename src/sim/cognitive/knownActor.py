@@ -251,7 +251,7 @@ Add what this exchange adds, and only what its lines show. Most exchanges add on
 What is said is only said: a thing someone says they will do, or are doing, is done only where the exchange shows it done, and what it says did not happen did not.
 - shown: something of {{$owner}}'s own self that {{$owner}} let {{$other}} see or hear: a fear, a memory, a liking, a weakness, a thing {{$owner}} is good at. Not a plan, a demand or a question.
 - seen: the same of {{$other}}, as {{$owner}} saw or heard it.
-- owed: a debt either way, named with who owes whom: a thing given or done for the other, a promise made, a wrong done and not put right.
+- owed: a debt either way, named with who owes whom: a thing given or done for the other, or a wrong done and not put right. Not a promise: promises are kept apart, as they were said.
 - wants: the one thing {{$owner}} now wants from {{$other}} and has not asked for aloud: not a thing to be handed over or a fact to be told, but something of the other person (to be believed, to be thanked, to be let off, to be stayed with).
 - shared: something that happened and is now theirs between the two: a danger or a job come through together, a thing given and kept, a joke about something that took place. Never a word, phrase or image either of them used: wording is not recorded here.
 - stands: how {{$owner}} now stands with {{$other}}, in {{$owner}}'s own terms, twelve words at most. It replaces the last one.
@@ -291,12 +291,50 @@ Each line is one plain statement of ten words or so, in the second person to {{$
             self.recent_relationship_update = True
             trace.event('ledger', owner=owner.name, other=other.name, added=added)
 
-    def ledger_text(self):
-        """The ledger as lines for a prompt, in the owner's second person; '' when it is empty."""
+    def ledger_text(self, promises=False):
+        """The ledger as lines for a prompt, in the owner's second person; '' when it is empty.
+        promises: add the promises between the two that the line rulings recorded (promised_text)."""
         other = self.actor_agh
         them = {'female': 'herself', 'male': 'himself'}.get(str(getattr(other, 'gender', '') or '').lower(), 'themselves')
-        return '\n'.join(f"{head.format(other=other.name, them=them)}: {'; '.join(self.ledger[key])}."
-                         for key, head in self.LEDGER.items() if self.ledger.get(key))
+        said = self.promised_text() if promises else ''
+        lines = []
+        for key, head in self.LEDGER.items():
+            if self.ledger.get(key):
+                lines.append(f"{head.format(other=other.name, them=them)}: {'; '.join(self.ledger[key])}.")
+            if key == 'owed' and said:
+                lines.append(said)
+        return '\n'.join(lines)
+
+    def promised_text(self):
+        """The promises between the owner and the other as the line rulings recorded them (ledger.promised),
+        one made by either to the other, or by both; '' when there are none. (The account writer, which
+        once wrote these from a few lines, took a promise of one to be the other's, and wrote putting off
+        the other's news as a promise to tell it: lost-20261129-125339, 'You promised her your kitchen
+        story come morning'. A promise the play has seen kept or overtaken is gone from the record.)"""
+        owner, other = self.owner, self.actor_agh
+        context = getattr(owner, 'context', None)
+        if context is None:
+            return ''
+        from sim import ledger
+        try:
+            book = ledger.of(context)
+        except Exception:
+            return ''
+        me, you = owner.name.lower(), other.name.lower()
+        pron = {'female': 'she', 'male': 'he'}.get(str(getattr(other, 'gender', '') or '').lower(), 'they')
+        said = []
+        for p in book.promised:
+            who = str(p.get('who') or '').strip().lower()
+            there = {str(t).lower() for t in p.get('to') or []} | {str(p.get('by') or '').lower()}
+            if not (me in there or me in who) or not (you in there or you in who):
+                continue                     # not said between these two, or not in the owner's hearing
+            if who in ('both', 'they', 'we', 'the two') or (me in who and you in who):
+                said.append(f"you and {other.name} agreed to {p['what']}")
+            elif me in who:
+                said.append(f"you said you would {p['what']}")
+            elif you in who:
+                said.append(f"{other.name} said {pron} would {p['what']}")
+        return f"Promised between you: {'; '.join(said[-self.LEDGER_KEEP['owed']:])}." if said else ''
 
     def _add_relationship_note(self, note):
         self._relationship_notes.append(note)
@@ -346,7 +384,7 @@ Each line is one plain statement of ten words or so, in the second person to {{$
         except Exception:
             pass
         lines.append(self.relationship)
-        lines.append(self.ledger_text())
+        lines.append(self.ledger_text(promises=True))
         if self.goal:
             lines.append(f"What you take them to be after: {self.goal}")
         return '\n'.join(l for l in lines if l)

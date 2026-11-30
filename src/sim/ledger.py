@@ -164,7 +164,7 @@ class Ledger:
         # what each person has told of their own life before the play: {'who', 'to' [names], 'fact',
         # 'event'}. A thing said of oneself is kept as told, and is the same for every later reader
         self.told = Kept(self, 'told')
-        # what has been promised or agreed in a line: {'who', 'to' [names], 'what', 'kind' ('now' |
+        # what has been promised or agreed in a line: {'who', 'by' (who said it), 'to' [names], 'what', 'kind' ('now' |
         # 'standing' | 'later'), 'event', 'scene' (the number of the scene it was made in)}. (Kept
         # only in the trace, an agreement made in one scene was struck from the next one's set-up
         # as never made.) A thing to do now, in the scene, is kept to the end of the scene after
