@@ -318,7 +318,7 @@ def acts_html(book, shown, folder):
     """The acts of one performance: each a division, its scenes as chapters, and what it came to."""
     out = []
     for act in book['acts']:
-        out.append(f'<section class="part"><p class="count">Act {number(act["number"])}</p><h2>{words(act["title"])}</h2></section>')
+        out.append('<section class="part">' + (f'<p class="count">Act {number(act["number"])}</p>' if act['number'] else '') + f'<h2>{words(act["title"])}</h2></section>')
         out += [chapter(s, shown['scenes'], folder) for s in act['scenes']]
         if act['coda']:
             out.append(f'<section class="close"><p class="count">Act {number(act["number"])}</p><h2>What it came to</h2><p>{words(act["coda"])}</p></section>')

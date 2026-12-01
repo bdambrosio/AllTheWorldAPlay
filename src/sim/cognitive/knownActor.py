@@ -357,6 +357,22 @@ Each line is one plain statement of ten words or so, in the second person to {{$
     def clear_tensions(self):
         self.tensions = []
 
+    def names_between(self):
+        """Between two who met as strangers: the other's name, once the owner has heard it, and whether the
+        other has heard the owner's; '' before that, and between any others. A name learned only took 'does
+        not know the name' out of the notes, every prompt calls everyone by name, and when the line that gave
+        it had left the recent talk, Joe told Samantha she had never said hers (lost-20261201-120110). A name
+        not yet heard is left to the notes (does_not_know): said here as well, it was used more, not less."""
+        owner, other = self.owner, self.actor_agh
+        if other.name not in (getattr(owner, 'met_unnamed', None) or ()) or other.name in (getattr(owner, 'unknown_names', None) or ()):
+            return ''
+        they, them, are, theirs = {'female': ('she', 'her', 'is', 'her'), 'male': ('he', 'him', 'is', 'his')}.get(
+            str(getattr(other, 'gender', '') or '').lower(), ('they', 'them', 'are', 'their'))
+        told = (getattr(owner, 'names_heard', None) or {}).get(other.name) == other.name
+        given = other.name in (getattr(owner, 'name_given_to', None) or ())
+        return (f"You know {theirs} name: " + (f"{they} told you {they} {are} {other.name}." if told else f"you have heard that {they} {are} {other.name}.")
+                + (f" {they.capitalize()} {'know' if they == 'they' else 'knows'} yours." if given else f" You have not told {them} yours."))
+
     def get_relationship(self):
         """What the owner knows and thinks of this person, in the owner's own terms: what they
         are to it, how they look, what can be seen of them now, what has passed between the two
@@ -376,6 +392,9 @@ Each line is one plain statement of ten words or so, in the second person to {{$
                     if str(getattr(whom, 'name', whom)).lower() == owner.name.lower()]
             if mine:
                 lines.append(f"What they are to you: {', '.join(mine)}.")
+            named = self.names_between()
+            if named:
+                lines.append(named)
             looks = owner.context._image_description(other) if getattr(other, 'character', None) else ''
             if looks:
                 lines.append(f"How they look: {looks.rstrip('. ')}.")

@@ -177,7 +177,7 @@ def stage_state(context):
     def mark(m):
         return {**_plain(m), 'place': _where(context, m.get('at'))}
     return {'things': [thing(t) for t in book.things], 'traces': [mark(m) for m in book.marks],
-            'states': _plain(list(book.states)), 'told': _plain(list(book.told)), 'promised': _plain(list(book.promised)),
+            'states': _plain(list(book.states)), 'told': _plain(list(book.told)), 'said': _plain(list(book.said)), 'promised': _plain(list(book.promised)),
             'standing': _plain(list(book.standing)), 'writings': _plain(dict(book.writings)), 'readers': _plain(dict(book.readers)),
             'shared': _plain(list(book.shared)),
             'absent': [{**_plain({k: v for k, v in a.items() if k != 'at'}), 'place': _where(context, a['at']), 'xy': _plain(a['at'])} for a in book.absent]}
@@ -481,12 +481,15 @@ def apply(context, record):
         if body is not None:
             body.sheltered, body.flags = bool(entry.get('sheltered')), set(entry.get('flags') or ())
         who.unknown_names = set(entry.get('does_not_know_the_name_of') or ())
+        who.met_unnamed = set(getattr(who, 'met_unnamed', None) or ()) | who.unknown_names
         for rid in entry.get('has_seen') or ():   # a thread written before this was kept has none: the person starts as it did
             if getattr(who, 'resource_models', None) is not None:
                 who.resource_models.add_resource_model(rid)
         who.carried = dict(entry.get('carries_forward') or {})
         who.own_past = next((f['text'] for f in part['so']['facts'] if f.get('of') == who.name), getattr(who, 'own_past', ''))
         who.last_sense_time = context.simulation_time
+    for who in context.everyone():   # a name heard in an earlier part was heard: whoever no longer lacks it was given it
+        who.name_given_to = {o.name for o in context.everyone() if o is not who and who.name not in (getattr(o, 'unknown_names', None) or ())}
     names = {c.name for c in context.everyone()}
     # the stage: every thing where it was, and what has been left, told, promised and settled
     for t in part['stage']['things']:
@@ -509,6 +512,8 @@ def apply(context, record):
         book.states.append({'who': s['who'], 'words': s['words'], 'placed': bool(s.get('placed')), 'since': _when(s.get('since'))})
     for t in part['stage']['told']:
         book.told.append({'who': t['who'], 'to': list(t.get('to') or []), 'fact': t['fact'], 'event': None})
+    for s in part['stage'].get('said') or []:   # a thread written before this was kept has none
+        book.said.append({'who': s['who'], 'to': list(s.get('to') or []), 'fact': s['fact'], 'event': None})
     for p in part['stage']['promised']:
         book.promised.append({'who': p['who'], 'by': p.get('by'), 'to': list(p.get('to') or []), 'what': p['what'], 'kind': p.get('kind', 'later'), 'event': None})
     for s in part['stage']['standing']:

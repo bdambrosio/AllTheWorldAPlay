@@ -196,13 +196,15 @@ def account(context, reader, about=None, people=None, full=False, states=False, 
     prompt already gives and that are not printed again."""
     if reader == 'planner':
         cast = list(people) if people is not None else context.everyone()
-        told = [f"{t['who']} has told {', '.join(t['to']) or 'nobody yet'}: {t['fact']}" for t in ledger.of(context).told][-24:]
+        told = [f"{t['who']} has told {', '.join(t['to']) or 'nobody yet'}: {t['fact']}" for t in ledger.of(context).told]
+        said = [f"{t['who']} has said to {', '.join(t['to']) or 'nobody'}: {t['fact']}" for t in ledger.of(context).said]
         promised = [f"{p['who']} ({p['kind']}, said to {', '.join(p['to']) or 'nobody'}): {p['what']}" for p in ledger.of(context).promised][-16:]
         stands = survival.stands_note(context, without=without)
         parts = [survival.things_note(context, people=cast, states=states), survival.writings_note(context, people=cast),
                  ('What stands (so in this world, whoever knows it; each is known only to those named with it, and to those marked as told it on the stage, as far as the mark says):\n' + stands) if stands else '',
                  (f"Found not to be there, by a deed that looked (it is not there still): {n}") if (n := ruling.absent_note(context, places=True)) else '',
                  ("What each has told of their own life (the one told knows it from then on):\n" + '\n'.join(told)) if told else '',
+                 ("What each has said is so, oldest first (said, which does not make it so; whoever said it knows it said it, and so does whoever heard):\n" + '\n'.join(said)) if said else '',
                  ("What has been promised or agreed (the latest, and not every word said), oldest first:\n" + '\n'.join(promised)) if promised else '']
         return '\n'.join(p for p in parts if p)
     if reader == 'stage':
@@ -218,11 +220,17 @@ def account(context, reader, about=None, people=None, full=False, states=False, 
     for other in (reader.bystanders() if hasattr(reader, 'bystanders') else []):
         # what has been told between them of their lives is known to both from then on (a woman
         # told the theft of her pack in one scene and told it again as news three scenes later)
-        mine, theirs = resolver.told_to(context, reader, other)[-12:], resolver.told_to(context, other, reader)[-12:]
+        # all of it: with the latest twelve, what each had first told the other was news again by the second act
+        mine, theirs = resolver.told_to(context, reader, other), resolver.told_to(context, other, reader)
         if mine:
             lines.append(f"You have already told {other.name} this of your life, and {other.name} knows it (it is not news to tell again): " + '; '.join(mine))
         if theirs:
             lines.append(f"{other.name} has told you this of their life: " + '; '.join(theirs))
+        mine, theirs = resolver.said_to(context, reader, other), resolver.said_to(context, other, reader)
+        if mine:
+            lines.append(f"You have said to {other.name}, oldest first: " + '; '.join(mine))
+        if theirs:
+            lines.append(f"{other.name} has said to you, oldest first (said, which does not make it so): " + '; '.join(theirs))
     gone = ruling.absent_note(context, here, reader=reader)
     if gone:   # what this person has looked for here, or seen looked for, and found not there
         lines.append('Looked for here and not here, as you have seen: ' + gone)
@@ -574,6 +582,10 @@ def speech(context, speaker, line, listener=None, deed=''):
             learned = hearer.unknown_names & told
             if learned:
                 hearer.unknown_names -= learned
+                hearer.names_heard = {**(getattr(hearer, 'names_heard', None) or {}), **{n: speaker.name for n in learned}}
+                for one in roster:   # who saw its own name reach this hearer knows that it did
+                    if one.name in learned and (one is speaker or one in people):
+                        one.name_given_to = set(getattr(one, 'name_given_to', None) or ()) | {hearer.name}
                 trace.event('name_learned', character=hearer.name, names=sorted(learned), said_by=speaker.name)
     give = None
     handed = next((e for e in found['effects'] if e.get('thing') and e.get('to')), None)

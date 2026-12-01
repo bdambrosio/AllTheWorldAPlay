@@ -64,24 +64,35 @@ What bodies do in a scene is whatever a person could really do there with their 
 Trust, forgiveness, love or an alliance is never an ending merely declared ("says she trusts him"). It is shown by what it costs: telling something that exposes the teller, giving up a position held until now, or letting go of a way out (staying when one could leave, letting the other lead or keep the watch). A thing handed over counts only when it is a thing the world holds.
 A confrontation ends, in that scene, with something given, taken, found out or refused for good. It never ends with the question put off ("deferred", "later", "tomorrow", "on the road", "not dropped"): what a character will not give is refused there, and the next scene goes on from the refusal, not back to the question."""
 
-# Under ATWAP_GUIDANCE=off (sim/resolver.py world_guidance) these lines of SCENE_GUIDANCE are left out: what becomes of
-# bodies and deeds (world guidance) and how scenes are to be made (craft), both written by Claude, not given by the
-# author. Keyed by each line's opening words.
+# Lines of SCENE_GUIDANCE that are left out, keyed by each line's opening words. SCENE_WORLD, what becomes of bodies and
+# deeds, goes with the world guidance (ATWAP_GUIDANCE=off, sim/resolver.py world_guidance). SCENE_CRAFT, how scenes are
+# to be made and how people are to behave in them, is left out unless ATWAP_CRAFT=on (craft()).
 SCENE_WORLD = ("A scene's set-up and ending do not say what becomes of bodies", 'What bodies do in a scene is whatever')
 SCENE_CRAFT = ('Not every scene is a confrontation', "A character's goal in a scene is something to get", 'No scene is made only of people keeping',
                'The scene in which two people first speak', 'Trust, forgiveness, love or an alliance', 'A confrontation ends, in that scene')
+# and of the line on a scene's time, the quota of it (Context._may_move_on keeps the same quota when it is sent)
+ONE_JUMP = 'Move the play on at most once within an act; the clock times'
+
+
+def craft():
+    """Whether the planners are sent dramatic craft: what kinds of scene an act has, that stakes rise and alliances form,
+    each person's role and how each is to change, what a scene's people must want and how a confrontation ends. Off
+    unless ATWAP_CRAFT=on (2026-12-01, Bruce: guidance that constrains generation in ways inconsistent with spontaneous
+    performance needs strong justification; none of it had been tested by itself). The forms, the knowledge of who knows
+    what, and that a plan gives no outcome are always sent."""
+    return os.environ.get('ATWAP_CRAFT', 'off').strip().lower() in ('on', '1', 'yes', 'true')
 
 
 def scene_guidance():
-    """SCENE_GUIDANCE, without its world and craft lines when ATWAP_GUIDANCE is off."""
+    """SCENE_GUIDANCE, without its craft lines (unless craft()) and without its world lines when ATWAP_GUIDANCE is off."""
     from sim import resolver
-    if resolver.world_guidance():
-        return SCENE_GUIDANCE
-    lines = SCENE_GUIDANCE.split('\n')
-    keys = SCENE_WORLD + SCENE_CRAFT
+    assert ONE_JUMP in SCENE_GUIDANCE
+    text = SCENE_GUIDANCE if craft() else SCENE_GUIDANCE.replace(ONE_JUMP, 'The clock times')
+    keys = (() if resolver.world_guidance() else SCENE_WORLD) + (() if craft() else SCENE_CRAFT)
+    lines = text.split('\n')
     for k in keys:
         assert any(l.startswith(k) for l in lines), f'scene guidance line not found: {k}'
-    return '\n'.join(l for l in lines if not l.startswith(keys))
+    return '\n'.join(l for l in lines if not (keys and l.startswith(keys)))
 
 
 

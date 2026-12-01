@@ -60,6 +60,7 @@ class Screenplay:
     known: dict = field(default_factory=dict)      # {name: what that person has come to, of what is so} (director.read)
     walked_past: int = 0                           # acts in a row that came no nearer to what is so
     threads: list = field(default_factory=list)    # [{'kind': 'found'|'told', 'who', 'what', 'scene'}]: what the play has planted
+    opening: str = ''                              # the author's opening as it was played, before any act was planned (Context.play_opening)
     earlier: str = ''                              # the parts of this performance already played, as they came out (sim/thread.py)
     act_count: int = 3                             # acts that carry the story; a closing act follows
     acts: list = field(default_factory=list)       # [ActRecord], in the order played
@@ -126,6 +127,8 @@ class Screenplay:
         """What has happened in the acts already played, for whoever plans the next: each act's
         record of events and assessed outcomes, not what was planned for it."""
         now = '\n\n'.join(f"Act {a.number}, '{a.title}': {a.summary}" for a in self.performed())
+        if self.opening and not now:   # until the first act's summary, which carries on from it
+            now = f"The opening, as it was played. No act has been played yet, and nobody planned it:\n{self.opening}"
         if not self.earlier:
             return now
         return f"In the parts of this performance already played:\n{self.earlier}" + (f"\n\nIn this part:\n{now}" if now else '\n\nThis part has not begun.')

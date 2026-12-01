@@ -1401,6 +1401,7 @@ Here are this character's goals:
                 # part of the line's own event
                 handed = None
                 resolver.tell(self.context, self, self.hearers(), said['tells'])
+                resolver.claim(self.context, self, self.hearers(), said['claims'])
                 if said['retold']:
                     trace.event('retold', character=self.name, words=said['retold'][:200])
                 self._promised(said['promises'], self._first_character(target, act))
@@ -2312,7 +2313,7 @@ End your response with:
                 rating = 7
         # force end to run_on conversations
         # talk at ease runs longer than talk under pressure (the scene's kind, stage.KINDS)
-        run = 6 if stage.kind(self) in ('shared job', 'lull', 'confession', 'play') else 0
+        run = 6 if stage.kind(self) in ('shared job', 'lull', 'confession', 'play') or (self.context.current_scene or {}).get('opening') else 0
         end_point = rating > 7 or (random.randint(4, 10) < rating) or ((rating + len(transcript.split('\n')) + getattr(dialog, 'carried', 0)) > random.randint(8,10) + run)
         print(f'{self.name} natural_dialog_end: rating: {rating}, {end_point}')
         return end_point
@@ -3275,7 +3276,7 @@ End your response with:
         missing = self.does_not_know()
         if missing:
             parts.append(f"What {self.name} does not know (it is found out in the scene, or not at all):\n" + '\n'.join(f'- {u}' for u in missing))
-        if self.context.current_scene is not None and self.context.staying_tasks_left() \
+        if self.context.current_scene is not None and not self.context.current_scene.get('opening') and self.context.staying_tasks_left() \
                 and stage.tempo(self) != 'urgent':
             parts.append(f"The scene is not over: there is more to be played here. Nobody sets off for anywhere else yet, and {self.name} "
                          f"does not propose going now; a need to go (water, food, shelter) is spoken of as for after this.")

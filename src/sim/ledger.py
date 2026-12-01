@@ -164,6 +164,10 @@ class Ledger:
         # what each person has told of their own life before the play: {'who', 'to' [names], 'fact',
         # 'event'}. A thing said of oneself is kept as told, and is the same for every later reader
         self.told = Kept(self, 'told')
+        # what each person has said is so, in the play, that is neither of their life before it nor a promise:
+        # {'who', 'to' [names], 'fact', 'event'}. Kept as said, which does not make it so. ('Not mine, no relation',
+        # of a compass found in a cave, was in no prompt an act later, and its finder claimed it: lost-20261201-120110)
+        self.said = Kept(self, 'said')
         # what has been promised or agreed in a line: {'who', 'by' (who said it), 'to' [names], 'what', 'kind' ('now' |
         # 'standing' | 'later'), 'event', 'scene' (the number of the scene it was made in)}. (Kept
         # only in the trace, an agreement made in one scene was struck from the next one's set-up

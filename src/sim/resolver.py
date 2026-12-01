@@ -417,6 +417,7 @@ LINE_FINDINGS = """The words:
 - A person can be mistaken about what it cannot see for itself at this moment, and saying so is no finding: what is under, inside or behind a thing, or out in the dark; what something felt, heard or half seen is; who made a trace it did not see made. The words stay as they are, the world is not changed by them, and nothing is given as absent: whether it is so is settled when someone looks, by that deed.
 - These are never findings: a plan, a wish, a fear, a memory of life before the play, a guess said as a guess, what someone makes of what is here (who did it, what it means: 'somebody pruned this tree'), a question, an order, an offer, what is said of another's mind, a figure of speech or a loose way of putting a thing ('it's nowhere now' of a thing put away, 'a whole minute' of a wait), a deliberate lie marked (lie). When you are not sure, it is no finding.
 - What {name} tells of its own life before the play is new to the world unless it is in <told>: list each new fact plainly, in the third person. If the words tell {listener} as news something already in <told>, give those words under "retold". What {name} sings, recites or reads out is not a telling of {name}'s life: it is no new fact, and sung or recited again it is not retold.
+- What {name} says is so or is not so, as a fact and not as a guess, an opinion or a joke, of itself in this play or of a thing, a place or a person of it, and could later be held to (whose a thing is, how it came to be there or in someone's hands, what {name} has seen, done, kept back or knows nothing of), is a claim: list each plainly, in the third person, as it was said ("the watch is not Tom's"). None is listed that everyone here can see for themselves at this moment, that is given under tells or promises, or that is in <told> already. A claim is only said: it changes nothing in the world.
 - A promise is something the speaker says it will do, or agrees that they will do. Its kind: now, when it is to be done here in this scene (eat this, go in, set off); standing, when it is a rule or a condition to keep with nothing to do now ("no mushrooms", "wake me for my watch"); later, when it is for another time or place. A question, a proposal not yet agreed, or a demand on someone else is not a promise."""
 ACT_GUIDANCE = """You keep the world of an improvised play. A character is about to act: to say something, to do something, or both at once. Say what the act does in this world as it now stands, and what of its words the stage has otherwise (the words are said as they are; what you find is kept as a note). The world, how it works and the form of your answer come first; after them the stage as it now stands, what {name} has lived and told, and the act itself.
 
@@ -433,6 +434,7 @@ Answer in JSON only, in this form:
   "line": "<only when there is an aloud finding: the words with what is not spoken taken out, and nothing else changed; else empty>",
   "tells": ["<each new fact {name} tells of its own life before the play>"],
   "retold": "<the words that tell again as news what is already in told; else empty>",
+  "claims": ["<each thing {name} now says is so or is not so, and could be held to; mostly none>"],
   "promises": [{{"who": "<who is to do it>", "what": "<what, in a few words>", "kind": "<now, standing or later>"}}],
   "names": ["<each person the words tell the hearers the name of, as the cast names them>"]}}"""
 # World guidance (ATWAP_GUIDANCE): the parts of the guidance above that say how a world of this kind goes, written by
@@ -507,7 +509,7 @@ What {name} has seen, done and heard, oldest first:
 {lived}
 </lived>
 
-What {name} has already told {listener} of {name}'s own life before the play:
+What {name} has already told {listener}, of {name}'s own life before the play and of what is so:
 <told>
 {told}
 </told>
@@ -538,6 +540,21 @@ def told_to(context, speaker, listener=None):
     return [t['fact'] for t in ledger.of(context).told if t['who'] == name and (to is None or to in t['to'])]
 
 
+def said_to(context, speaker, listener=None):
+    """What `speaker` has said is so in the play (to `listener`, or to anyone), oldest first (ledger.said)."""
+    name, to = speaker.name, getattr(listener, 'name', None)
+    return [s['fact'] for s in ledger.of(context).said if s['who'] == name and (to is None or to in s['to'])]
+
+
+def claim(context, speaker, hearers, facts):
+    book = ledger.of(context)
+    for fact in facts:
+        fact = ' '.join(str(fact).split())
+        if fact and not any(s['who'] == speaker.name and s['fact'].lower() == fact.lower() for s in book.said):
+            book.said.append({'who': speaker.name, 'to': [h.name for h in hearers if h is not speaker], 'fact': fact,
+                              'event': book.open[-1] if book.open else None})
+
+
 def tell(context, speaker, hearers, facts):
     book = ledger.of(context)
     event = book.open[-1] if book.open else None
@@ -562,7 +579,7 @@ def resolve_words(context, speaker, words, listener=None, about=None, deed=''):
     rules = guided(ACT_GUIDANCE).format(world=f"{' '.join((context.initial_state or '').split())}\nThis world keeps count of: {keeper._tracks(context)}.",
                              name=speaker.name, listener=hearer)
     now = ACT_NOW.format(stage=about or record.of(context, speaker, others, full=True), name=speaker.name, listener=hearer, lived=lived,
-                         told='\n'.join(f'- {t}' for t in told_to(context, speaker, listener)) or 'Nothing yet.',
+                         told='\n'.join(f'- {t}' for t in told_to(context, speaker, listener) + said_to(context, speaker, listener)) or 'Nothing yet.',
                          unknown='\n'.join(f'- {m}' for m in missing) or 'Nothing listed.', words=words, deed=deed or '(does nothing; only speaks)', leaves='').replace('\n\n\nAnswer in JSON', '\n\nAnswer in JSON')
     def ask(note=''):
         reply = context.llm.ask({}, [UserMessage(content=rules), UserMessage(content=now + note)], tag='stage.resolve_say', temp=0.2, stops=['</end>'], max_tokens=700)
@@ -591,9 +608,10 @@ def resolve_words(context, speaker, words, listener=None, about=None, deed=''):
     found['findings'] = [f for f in found.get('findings') or [] if isinstance(f, dict) and str(f.get('words') or '').strip()]
     found['tells'] = [str(t).strip() for t in found.get('tells') or [] if isinstance(t, str) and t.strip()]
     found['retold'] = str(found.get('retold') or '').strip()
+    found['claims'] = [str(t).strip() for t in found.get('claims') or [] if isinstance(t, str) and t.strip()]
     found['promises'] = [p for p in found.get('promises') or [] if isinstance(p, dict) and str(p.get('what') or '').strip()]
     trace.event('resolved_words', character=speaker.name, words=words[:300], deed=deed[:300], effects=found['effects'], page=found['page'],
-                findings=found['findings'], tells=found['tells'], retold=found['retold'], promises=found['promises'], absent=found['absent'][:120],
+                findings=found['findings'], tells=found['tells'], retold=found['retold'], claims=found['claims'], promises=found['promises'], absent=found['absent'][:120],
                 minutes=found.get('minutes'))
     return found
 

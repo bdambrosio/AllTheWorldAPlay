@@ -16,7 +16,9 @@ import numpy as np
 # "Before this scene" in every prompt of the character is this account. It asked for "about 150
 # words" whatever it was given: from one line ("About 6 hours have passed") it wrote a commune
 # kitchen, a nap in a doorway and a quoted line, and the actor prompts then read them as fact.
-RECENT_EVENTS = """Retell what {name} has lived through in the last two hours of the play: one paragraph about {name}, in the third person and past tense, in the order it happened.
+# And it was written anew each time from the latest forty lines: by the second act two people who had met that
+# morning had no account of how (lost-20261201-120110). It is carried on from the account before.
+RECENT_EVENTS = """Retell what {name} has lived through in the play so far: one paragraph about {name}, in the third person and past tense, in the order it happened. Carry the account so far on with what has happened since.
 
 Who {name} is:
 {character}
@@ -24,11 +26,14 @@ Who {name} is:
 What {name} was last doing:
 {activity}
 
-What {name} saw, heard, did, thought and was told, oldest first:
-{lines}
+The account so far, from the play's start:
+{account}
 
-A line 'X does something -> result' gives the deed and what came of it; where the result says it failed or found nothing, or the line is marked a try, the thing was not done (she did not read a paper the result says was not there). Tell only what the lines above say happened. Add no event, place, meal, sleep, sight or words that they do not give; where they skip time, say only that time passed. Keep what {name} chose and why, where the lines say it.
-Use about as many words as the lines carry: a sentence or two for one or two lines, and never more than 150 words. When there is more than that holds, keep what changed things: what was found, given, decided or said that mattered, and leave out the rest.
+What {name} saw, heard, did, thought and was told since then, oldest first:
+{lines}
+{unnamed}
+A line 'X does something -> result' gives the deed and what came of it; where the result says it failed or found nothing, or the line is marked a try, the thing was not done (she did not read a paper the result says was not there). Tell only what the account so far and the lines above say happened. Add no event, place, meal, sleep, sight or words that they do not give; where they skip time, say only that time passed. Keep what {name} chose and why, where the lines say it.
+Use about as many words as there is to tell: a sentence or two for one or two lines, and never more than 250 words, the longest past in the fewest. When there is more than that holds, keep what changed things: who was met and how, what was found and where, given, decided or said that mattered, and leave out the rest.
 Respond with the account only.
 End with:
 </end>
@@ -230,7 +235,7 @@ Summarize this sequence of related events into a concise description of the acti
 
 Events:
 {chr(10).join(concrete_instances)}
-
+{self._unnamed()}
 Respond with just the summary, no additional text.
 End your response with:
 </end>
@@ -334,6 +339,14 @@ End your response with:
         except Exception:
             return '- none stated'
 
+    def _unnamed(self):
+        """For the accounts written of what the owner has lived: whose name it has not heard. The lines they
+        are written from label everyone by name, and 'a stranger named Joe' went into the memory of one who
+        had not heard it (lost-20261201-120110). '' when there is nobody."""
+        names = sorted(getattr(self.owner, 'unknown_names', None) or ())
+        return ''.join(f"\n{self.owner.name} has not heard the name '{n}', which the lines above use only as a label: write 'the man', "
+                       f"'the old woman' or the like in its place, and nothing about the name.\n" for n in names)
+
     def _lived(self, memory, since, n):
         """What the owner witnessed (the play's record, Context.witnessed) and its own memories
         (thoughts, notices, what it was told) since `since`, merged in time order, the latest n."""
@@ -386,7 +399,7 @@ Create a concise summary (about 100 words) that describes:
 2. What the character has said or shown it means to do next
 3. How this relates to their drives
 4. Any ongoing social interactions
-
+{self._unnamed()}
 From what is written above only: no plan, place, meeting or intention that the lines do not show.
 Respond with just the activity summary, no additional text.
 End with:
@@ -400,15 +413,19 @@ End with:
                 narrative.ongoing_activities = new_activities.strip()
         
         # Update recent events
-        recent_window = current_time - timedelta(hours=2)  # Last 4 hours
+        # every line since the account was last written (the whole play, the first time)
+        done = self.__dict__.setdefault('_accounted', set())
+        since = [line for line in self._lived(memory, current_time - timedelta(days=3650), 400) if line not in done][-120:]
         prompt = [UserMessage(content=RECENT_EVENTS.format(
             name=self.owner.name, character=character_desc,
             activity=active_abstract.summary if active_abstract else (narrative.ongoing_activities or 'not known'),
-            lines='\n'.join(f"- {line}" for line in self._lived(memory, recent_window, 40)) or '- nothing'))]
+            account=narrative.recent_events or 'Nothing yet.',
+            lines='\n'.join(f"- {line}" for line in since) or '- nothing', unnamed=self._unnamed()))]
 
         if not relationsOnly:
-            new_events = self.llm.ask({}, prompt, stops=["</end>"], tag='MemoryConsolidator.recent_events', max_tokens=340)
-            if new_events:
+            new_events = self.llm.ask({}, prompt, stops=["</end>"], tag='MemoryConsolidator.recent_events', max_tokens=900)
+            if new_events and new_events.strip():
+                done.update(since)
                 narrative.recent_events = new_events.strip()
         
         # Update key relationships
