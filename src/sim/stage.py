@@ -59,7 +59,8 @@ Someone the cast list says takes part by radio or phone is in a scene by voice o
 Not every scene is a confrontation: people are known by how they work, rest, joke and tell things as much as by how they fight.
 No scene is made only of people keeping things back. Whatever each has to guard, at least one of those in a scene comes to it wanting to tell, give or settle something, and their goal says what: a scene in which every goal is to hold out, put off or find out without giving has nobody to turn it.
 The scene in which two people first speak to each other is never a confrontation or a forced choice: nothing is yet between them to give a demand its weight. They do something beside each other, or one shows or offers the other something (a shared job, a lull, play), and what one notices and does not yet ask about is left for a later scene to bring out. An act of three or more scenes has at least one of another kind, and after a danger or a hard scene the next is a lull or a shared job.
-What bodies do in a scene is whatever a person could really do there with their body and what is at hand, and the world says what comes of it when the scene is played. A set-up or an ending does not say what a deed came to, nor has one person moved or held by another, nor a thing that is not listed as there; what the world has rules for (buying, selling, pay, what changes hands by deed) happens only where Places lists the rule.
+What bodies do in a scene is whatever a person could really do there with their body and what is at hand, and the world says what comes of it when the scene is played. A set-up or an ending does not say what a deed came to, nor has one person moved or held by another, nor a thing that is not listed as there; what the world has rules for (buying, selling, pay, what is made and where, what changes hands by deed) happens only as the facts under Places give it.
+A thing a scene needs that nobody has yet is there only if someone makes or gets it on stage first, as those facts allow: in that scene, or in one before it. Nothing is made, fetched, sent or agreed in the hours that pass between scenes. Where no scene provides it, the scene is about what can be settled without it.
 Trust, forgiveness, love or an alliance is never an ending merely declared ("says she trusts him"). It is shown by what it costs: telling something that exposes the teller, giving up a position held until now, or letting go of a way out (staying when one could leave, letting the other lead or keep the watch). A thing handed over counts only when it is a thing the world holds.
 A confrontation ends, in that scene, with something given, taken, found out or refused for good. It never ends with the question put off ("deferred", "later", "tomorrow", "on the road", "not dropped"): what a character will not give is refused there, and the next scene goes on from the refusal, not back to the question."""
 
@@ -191,6 +192,11 @@ PART_WORDS = (('night', r'night|midnight|dark'), ('dusk', r'dusk|evening|sunset|
               ('midday', r'midday|noon'), ('afternoon', r'afternoon'), ('morning', r'morning'))
 
 
+def next_day(when):
+    """Whether a scene's 'when' asks for tomorrow ('next morning')."""
+    return bool(re.search(r'\b(next|tomorrow|following)\b', str(when or '').lower()))
+
+
 def part_named(when):
     """The part of the day a scene's 'when' names ('night', 'next morning', 'at dusk'), or None
     for 'same', nothing, or words that name none."""
@@ -203,7 +209,7 @@ def next_time(now, when):
     the day, or None when it already is (or `when` names none). Never back, and 'next morning'
     said in the morning is tomorrow's."""
     part = part_named(when)
-    again = bool(re.search(r'\b(next|tomorrow|following)\b', str(when or '').lower()))
+    again = next_day(when)
     if part is None or (part == part_of(now) and not again):
         return None
     hour, minute = PART_BEGINS[part]
@@ -316,6 +322,15 @@ def gazetteer(context):
         lines.append('- Anywhere, with whoever is there: ' + '; '.join(a['name'] for a in shared)
                      + '. With a thing someone holds or that lies there: give, hold out, take, put down.')
     return '\n'.join(lines)
+
+
+def ground(context):
+    """What every prompt that writes or fits a scene stands on: the places, the supporting people and
+    the facts this world is ruled by, in the words its rulers read (survival.facts_note). (The
+    playwright and the stage manager had the places alone: a scene was planned round renewal papers
+    that an agent has first to draw up at their own office, and nobody had.)"""
+    facts = survival.facts_note(context)
+    return gazetteer(context) + supporting_note(context) + (f'\n{facts}' if facts else '')
 
 
 def company(character):

@@ -381,8 +381,6 @@ class Context():
         else:
             self._state_base, self._state_notes = value, ''
 
-    MAX_JUMPS_IN_ACT = 1   # times a scene other than an act's first may move the play on
-
     def move_on(self, target):
         """The play moves on to `target`, off stage (survival.pass_offstage: needs are met, not
         raised; a danger left standing is over). The cast is told how long it has been and what
@@ -407,8 +405,34 @@ class Context():
                 self._hours_moved = getattr(self, '_hours_moved', 0.0) + hours
         return hours
 
-    def _may_move_on(self, opens_act):
-        return opens_act or getattr(self, '_act_jumps', 0) < self.MAX_JUMPS_IN_ACT
+    GONE_BY = 15   # hours: a part of the day further off than this, and tomorrow's, is one that has just gone by
+
+    def scene_hour(self, scene):
+        """The time the play moves on to for this scene, or None when it is played now. The plan says
+        it, in the scene's 'when', and nothing else does: no prompt is asked for the hour again. (The
+        stage manager was, and made 'afternoon' 'same' every time in seven plays: a signing planned for
+        the afternoon was played at a quarter to nine, with the rest of the day still to come.)
+        Two things outrank a plan, and both are facts of the clock and the stage: the part of the day
+        it names has gone by while the play was played, or a danger is on the cast, who would be
+        left standing in it hours behind them."""
+        if getattr(self, 'active_threat', None):
+            return None
+        now, when = self.simulation_time, str(scene.get('when') or '').strip()
+        if not when:   # a plan that names no part of the day: its clock time, where that is hours ahead
+            planned = self.validate_scene_time(scene)
+            return planned if planned - now >= timedelta(hours=survival.REAL_JUMP_HOURS) else None
+        then = stage.next_time(now, when)
+        if then is None or (then.date() > now.date() and not stage.next_day(when) and then - now > timedelta(hours=self.GONE_BY)):
+            return None
+        return then
+
+    def move_to_hour(self, scene, then):
+        """The play moves on to the scene's hour, and the scene says the hour it is played at: the plan
+        is the one place it is written (the Director's Chair reads it there)."""
+        if then is not None:
+            self.move_on(then)
+        if then is not None or stage.part_named(scene.get('when')):
+            scene['when'] = stage.part_of(self.simulation_time)
 
     def strangers(self, *characters, land=True):
         """The play's cast (or those named) begin as strangers: none knows another's name until it
@@ -1584,8 +1608,8 @@ Rules:
 - If the cast walked out of the last place for somewhere (see 'Where the cast last went'), the scene is where they went: name that place, or the listed place nearest the way they went. A scene back at the place they left must open with them coming back to it, and why.
 - A scene is played in one place with its cast together. The set-up does not send them apart or off on separate errands; if the plan has them part and meet again, set the scene where they meet.
 - The set-up must start from what is true now: nobody arrives where they already are, wants what their body already has (see Bodies), or lacks what they already hold.
-- when: first settle what part of the day the scene is played in. {{$moving}}
-- Then write the set-up and ending for the time the scene is played in, and make the title fit it. Do not state the time of day in the set-up unless it matters to what happens: the heading gives it.
+- The scene's hour is settled: {{$hour}}
+- Write the set-up and ending for the time the scene is played in, and make the title fit it. Do not state the time of day in the set-up unless it matters to what happens: the heading gives it.
 - The scene is played in a world that keeps count. It may use what is there: the places listed, what the cast carries, and the dangers named above (a set-up that brings one on makes it real). It may also bring in something new, which is then real for the rest of the play, so bring in only what the plan truly needs: an object, a source of water, food or shelter. No animal or danger other than those named. Do not write as already so what Bodies and the list do not show (nobody is 'still injured' who is unhurt).
 - The world, not you, decides what happens to bodies and how a danger ends, and it decides when the scene is played. The set-up may bring a danger on; neither set-up, ending nor goals say that it strikes, whom it hurts, that it is driven off, or that anyone is wounded, healed or fed. Where the plan says so, keep what the scene is for and leave that out.
 - If the scene turns on a thing being found, read, shown or handed over (a note, a tool, a mark on a wall), and the lists above say where that thing is, the thing stays there: the scene's location is that place, by its exact name, whatever place the plan named. If the cast cannot be there, the thing is not in this scene, and the set-up, ending and goals are about something that is. If the thing is new, the set-up puts it in the scene. Either way the set-up says plainly where it lies, so that it is there to be found: "Under the bedding lies a torn page of handwriting." A thing only hinted at ("something left behind") is not in the world, and nobody can find it.
@@ -1597,7 +1621,6 @@ Rules:
 
 Respond with these lines only:
 #skip yes or no
-#when same, or one of: dawn, morning, midday, afternoon, dusk, night
 #location same, or the exact name of a place listed above
 #title the scene's title: as planned, unless it names a time of day or a thing that is no longer so
 #setup how the scene opens, one or two sentences, true to where things stand: where the cast is, what is there, what presses on them. It is the opening only: nothing the scene is for (a thing found, a door barred, a choice made, a thing handed over) happens in it; that is played
@@ -1613,21 +1636,21 @@ On #keeps: read the ending and the goals for what this scene leaves unsaid. Wher
 On #unknown: a character knows what it has lived (see what has happened lately) and what concerns itself. It does not know another's name before it has been told it, nor another's condition, memories, intentions or secrets, nor what is going to happen, until these are shown or said in its presence. How the scene will turn out is not one of these: nobody knows that, and it needs no line. Give a line for each such thing the scene turns on, as many lines as are needed, and none for a character who is missing nothing. These go to the actors, so that each plays what its character has still to find out.
 {{$strangers}}
 """)]
+        then = self.scene_hour(scene)
         if opens_act and not survival.config(self):
+            self.move_to_hour(scene, then)
             return False   # no world to hold an opening scene to
-        planned = {k: scene.get(k) for k in ('scene_title', 'location', 'when', 'pre_narrative', 'post_narrative', 'characters', 'business', 'tempo', 'kind')}
-        # not while a danger is on the cast: it would be left standing, hours behind them
-        may_move = self._may_move_on(opens_act) and not getattr(self, 'active_threat', None)
-        moving = ('"same" means now, and is right for most scenes. Name a later part of the day only when what the scene is for depends on it '
-                  '(its title, set-up or ending call for night, or dusk, or dawn, and it is not that now): the play then moves on to the next such time, '
-                  'hours pass off stage, and the cast is taken to have eaten, drunk and rested in them, so the scene is not about that.'
-                  if may_move else
-                  'It must be "same": the play has already moved on in this act and is played now. Where the plan calls for another time of day, '
-                  'keep the scene\'s purpose and write it for now.')
+        planned = {k: scene.get(k) for k in ('scene_title', 'location', 'pre_narrative', 'post_narrative', 'characters', 'business', 'tempo', 'kind')}
+        part = stage.part_named(scene.get('when'))
+        hour = (f'it is played at {then:%H:%M}, {stage.part_of(then)}. The hours until then pass off stage before it opens; the cast is taken to have '
+                'eaten, drunk and rested in them, so the scene is not about that, and nothing else was done in them.' if then is not None else
+                'it is played now, straight on from what has just happened.'
+                + (f' The plan has it at {part}, and that is not to be: keep what the scene is for and write it for now.'
+                   if part and part != stage.part_of(self.simulation_time) else ''))
         hazards = survival.dangers(self) or [h['name'].lower() for h in (survival.config(self) or {}).get('hazards', [])]
         threat = getattr(self, 'active_threat', None)
         inputs = {'scene': json.dumps(planned, indent=1, default=datetime_handler),
-                  'places': stage.gazetteer(self) + stage.supporting_note(self), 'clock': stage.clock(self), 'moving': moving, 'cast': record.cast(self),
+                  'places': stage.ground(self), 'clock': stage.clock(self), 'hour': hour, 'cast': record.cast(self),
                   'strangers': self.strangers_note(),
                   'clues': '\n'.join(n for n in (self.screenplay.clue_note(now=lambda c: survival.whereabouts_of(self, c['thing'])),
                                                    self.screenplay.thread_note()) if n),
@@ -1650,14 +1673,16 @@ On #unknown: a character knows what it has lived (see what has happened lately) 
             find = lambda tag: (hash_utils.find(tag, reply) or '').strip()
             if find('skip').lower().startswith('y') and not opens_act:
                 return True
-            if attempt == 0 and may_move:
-                # the scene's time is established before anything else is settled about it: the
-                # set-up was written for that time, and the check that follows reads the clock
-                target = stage.next_time(self.simulation_time, find('when'))
-                if target is not None and self.move_on(target) >= survival.REAL_JUMP_HOURS:
-                    self._act_jumps = getattr(self, '_act_jumps', 0) + (0 if opens_act else 1)
-                    changed['when'] = scene['when'] = stage.part_of(self.simulation_time)
-                    inputs.update(clock=stage.clock(self), moving='It must be "same": the play has just moved on to this time.',
+            if attempt == 0:
+                # only now that the scene is to be played (a scene moved the clock seven hours, was
+                # skipped as already done, and the next act opened at dusk without a word), and before
+                # the check that follows, which reads the clock
+                was = scene.get('when')
+                self.move_to_hour(scene, then)
+                if scene.get('when') != was:
+                    changed['when'] = scene['when']
+                if then is not None:
+                    inputs.update(clock=stage.clock(self), hour='it is played now: the hours before it have passed.',
                                   bodies='; '.join(f'{c.name}: {c.body.summary()}' for c in cast if getattr(c, 'body', None) is not None) or 'not tracked')
             # An act's first scene keeps its planned place, unless the cast walked out of the last
             # act for somewhere: then the stage manager's place stands, as for any scene. (Act 2 was
@@ -1748,22 +1773,11 @@ On #unknown: a character knows what it has lived (see what has happened lately) 
             return
         scene = new_scene
         await asyncio.sleep(0.1)
-        # A scene starts when the one before it ended, unless it needs another part of the day:
-        # then the play moves on to it (stage.next_time), which the pre-scene step settles
-        # (reground_scene, '#when'). The clock times a plan writes are start-plus-durations
-        # arithmetic ('The Pact of the Night', set-up 'Night approaches', stamped 07:20) and are
-        # not used, except that a time hours ahead on a scene with no 'when' is a jump it asked for.
+        # A scene starts when the one before it ended, unless its plan names another part of the day:
+        # the play then moves on to it (scene_hour, in the pre-scene step, once it is sure to be played).
+        # The clock times a plan writes are start-plus-durations arithmetic ('The Pact of the Night',
+        # set-up 'Night approaches', stamped 07:20) and are not used where it names a part of the day.
         self._hours_moved = 0.0
-        planned = self.validate_scene_time(scene)
-        if (stage.part_named(scene.get('when')) is None
-                and (planned - self.simulation_time).total_seconds() >= survival.REAL_JUMP_HOURS * 3600):
-            if opens_act and not survival.config(self):
-                self.move_on(planned)   # no pre-scene step in a world without mechanics: the jump is made here
-            else:
-                # asked of the pre-scene step, which moves the play on only for a scene that is
-                # played (a scene moved the clock seven hours, was skipped as already done, and
-                # the next act opened at dusk without a word)
-                scene['when'] = stage.part_of(planned) + (' next day' if planned.date() > self.simulation_time.date() else '')
         with self.committing('offstage'):
             survival.pass_offstage(self, timedelta(0))
         self.current_scene = scene
@@ -2119,7 +2133,6 @@ On #unknown: a character knows what it has lived (see what has happened lately) 
 
     async def run_narrative_act(self, act, act_number):
         """Run a narrative"""
-        self._act_jumps = 0   # the play moves on at most MAX_JUMPS_IN_ACT times within an act
         self._act_dangers = 0   # and has at most one danger in an act (survival.hazard_spent)
         self.establish_tension_points(act)
         self.current_act = act
@@ -2421,7 +2434,7 @@ In writing this act:
                                  "central_dramatic_question": self.central_narrative,
                                  "act_directives": act_directives,
                                  "location_field": stage.LOCATION_FIELD, "scene_rules": stage.SCENE_RULES,
-                                 "places": stage.gazetteer(self) + stage.supporting_note(self),
+                                 "places": stage.ground(self),
                                  "previous_act_post_state": previous_act_post_state or 'This is the first act: nothing has been played yet.',
                                  "previous_acts": self.screenplay.so_far() or 'None: this is the first act.',
                                  "facts": ((self.screenplay.facts_note() + "\nWhere this world's danger is brought on, bring it on where it presses one of these toward the open.\n")
@@ -4182,7 +4195,7 @@ Scene format is as follows:
                                     "scene_number": scene_number,
                                     "act_number": act_number,
                                     "location_field": stage.LOCATION_FIELD,
-                                    "places": stage.gazetteer(self) + stage.supporting_note(self),
+                                    "places": stage.ground(self),
                                     "act": json.dumps(act, indent=1, default=datetime_handler),
                                     "intervention": intervention,
                                     "act_central_narrative": self.act_central_narrative,
