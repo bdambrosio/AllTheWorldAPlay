@@ -585,18 +585,30 @@ def plain(context, text):
 # people 'looking around in confusion'. A picture is now of where the play stands: the place,
 # the light at this hour, who is there as they look, a danger if one is on them, and for an
 # act, what is being done. One style for a play (`image_style` on the context or its scenario).
-LIGHT = {'night': 'night, dark, faint moonlight', 'dawn': 'dawn, first grey light', 'morning': 'clear morning light',
-         'midday': 'midday, high sun', 'afternoon': 'afternoon light, long shadows beginning', 'dusk': 'dusk, fading light'}
+# The light says its source, direction and softness, as the picture model is best asked (BFL's prompt reference).
+LIGHT = {'night': 'Faint moonlight from above, cool and soft, leaves most of it in darkness',
+         'dawn': 'The first grey light comes soft and even from a pale sky',
+         'morning': 'Soft, clear morning sunlight slants in low from one side',
+         'midday': 'Bright sun falls from high overhead, with short hard shadows',
+         'afternoon': 'Warm afternoon sunlight comes from one side, with shadows beginning to lengthen',
+         'dusk': 'The last warm light lies low and soft along the horizon, and the rest is fading to blue'}
+LIGHT_INDOORS = {'night': 'Warm lamplight falls softly from lamps in the room',
+                 'dawn': 'Weak grey daylight comes softly from one side, helped by a lamp',
+                 'morning': 'Soft morning daylight comes from one side',
+                 'midday': 'Bright, even daylight comes from one side',
+                 'afternoon': 'Warm afternoon daylight comes low from one side',
+                 'dusk': 'Dim blue daylight comes from one side and warm lamplight from the other'}
 DEFAULT_STYLE = 'Photorealistic, 35mm film'
 
 
-def light(context):
+def light(context, indoor=False):
     """The light of the part of day now, in the world's own words where it has them (a
     scenario's image_light: the Moon has a black sky at every hour, and 'clear morning light'
     drew an Earth desert)."""
     part = part_of(context.simulation_time)
     own = getattr(world.scenario(context), 'image_light', None) or {}
-    return own.get(part) or LIGHT[part]
+    words = own.get(part) or (LIGHT_INDOORS if indoor else LIGHT)[part]
+    return words[0].upper() + words[1:]
 
 
 def style(context):
@@ -636,11 +648,16 @@ def _place_name(context, place, res):
     return f'the {thing}'
 
 
-def _place_words(context, cast):
-    """(words for the place, whether it is a room)."""
+def _picture_place(context, cast):
+    """(the place a picture is of, its record in the world or None)."""
     scene = context.current_scene or {}
     place = scene.get('place') or scene.get('location') or where(context, here(cast[0])).removeprefix('at ')
-    res = world.place(context, place)
+    return place, world.place(context, place)
+
+
+def _place_words(context, cast):
+    """(words for the place, whether it is a room)."""
+    place, res = _picture_place(context, cast)
     words = _place_name(context, place, res) if res else plain(context, place)
     told = res.description if res else None
     indoor = bool(res) and world.indoors(context, res.xy)
@@ -720,8 +737,8 @@ def portrait(context, character, mood=''):
 IMAGE_PROMPT = os.environ.get('ATWAP_IMAGE_PROMPT', 'new').strip().lower()
 PROMPT_BUDGET = 300   # tokens of the image model's encoder; it reads 512 and cuts the rest unseen
 
-LOOKS = """From the description of {{$name}} below, say only how {{$name}} looks to someone seeing them: age, build, hair, face, clothes.
-One phrase beginning with 'a' or 'an', 30 words at most. No name, no health or mood, nothing of their past or character.
+LOOKS = """From the description of {{$name}} below, say only how {{$name}} looks to someone seeing them: age, origin where the description gives it, build, hair, face, clothes.
+One phrase beginning with 'a' or 'an', 25 words at most. Clothes are named as garments, with their colour, not by the effect they have. No name, no health or mood, nothing of their past, their work or character.
 
 {{$description}}
 
@@ -744,7 +761,8 @@ def ensure_looks(character):
 
 def _visible(body):
     """What a picture can show of a body: harm once it is felt, any need at its worst ('exhausted',
-    'desperately thirsty'), shelter and dress flags. Not what is carried: that is listed apart."""
+    'desperately thirsty'). Not that they are under cover: said as 'in shelter', it was drawn as a
+    wooden shelter round two people in a thicket. Not what is carried: that is listed apart."""
     if body is None:
         return ''
     harm = survival._harm(body.cfg)['name']
@@ -752,8 +770,6 @@ def _visible(body):
     for need, value in body.levels.items():
         if (need == harm and value >= survival.NEED_FELT) or value >= 0.85:
             parts.append(survival._word(body.cfg, need, value))
-    if body.sheltered:
-        parts.append('in shelter')
     return ', '.join(parts + sorted(body.flags))
 
 
@@ -775,7 +791,8 @@ def _person(context, character):
         except Exception as e:
             logger.warning(f'looks for {character.name}: {e}')
     return {'name': character.name, 'looks': getattr(character, 'looks', None) or _looks(context, character),
-            'condition': _visible(body), 'holding': _carried(body)}
+            'condition': _visible(body), 'holding': _carried(body),
+            'mood': (getattr(character, '_portrait_facts', None) or {}).get('mood', '')}   # as its last portrait had it
 
 
 def _no_speech(text):
@@ -784,6 +801,24 @@ def _no_speech(text):
     text = re.sub(r'["“][^"”]*["”]', '', text or '')
     text = re.sub(r",?\s*\b(and |then )?(says|asks|whispers|shouts|calls|murmurs|mutters)\b:?\s*(?=[,.;]|$)", '', text)
     return ' '.join(text.split()).strip(' ,;:').rstrip('.')
+
+
+def _seen_place(context, place, res):
+    """A place as an eye has it: what it is, in the world's words, and no name or bearing a picture
+    cannot show ('close by the mushrooms, to its northeast', "Hu and Ding's apartment")."""
+    told = (getattr(res, 'description', None) or '').strip().rstrip('.')
+    if told:
+        return told[0].lower() + told[1:]
+    way = '|'.join(sorted(world.COMPASS, key=len, reverse=True))
+    text = re.sub(rf',? to its ({way})\b', '', plain(context, place), flags=re.I)
+    return re.sub(rf' ({way}) of ', ' from ', text, flags=re.I).strip().rstrip('.')
+
+
+def _seen_setting(context):
+    """The world the play is set in, for every picture of it, indoors too. Only what is there: what
+    the author says is absent is left out, since the picture model has no negatives and draws what is named."""
+    first = ' '.join(context.initial_state.split('.')[0].split())
+    return re.split(r',?\s+(?:with no|with neither|without)\b|:', first)[0].strip()
 
 
 def picture_facts(context, deed='', actor=None, setup=False):
@@ -796,11 +831,14 @@ def picture_facts(context, deed='', actor=None, setup=False):
     on_stage = _on_stage(context)
     if not on_stage:
         return None
+    if not isinstance(context.current_scene, dict):   # no scene yet: only those who are where the first of them is (four leads in
+        on_stage = [c for c in on_stage if c is on_stage[0] or world.on_the_spot(context, here(on_stage[0]), here(c))]   # four places were drawn in one flat)
     shown = on_stage[:4]
-    place, indoor = _place_words(context, on_stage)
+    _, indoor = _place_words(context, on_stage)
+    place, res = _picture_place(context, on_stage)
+    place = _seen_place(context, place, res)
     facts = {'style': style(context), 'place': place, 'indoor': indoor,
-             'light': light(context),
-             'setting': '' if indoor else ' '.join(context.initial_state.split('.')[0].split()).strip().rstrip('.'),
+             'light': light(context, indoor), 'setting': _seen_setting(context),
              'people': [_person(context, c) for c in shown], 'apart': '', 'threat': '', 'deed': '', 'setup': ''}
     if len(shown) > 1:
         facts['apart'] = world.apart_words(context, [here(c) for c in shown])
@@ -817,23 +855,31 @@ def picture_facts(context, deed='', actor=None, setup=False):
 
 def portrait_facts(context, character, mood=''):
     cast = [character] if world.on(character) and world.built(context) else []
-    place = _place_words(context, cast)[0] if cast else ''
+    place, indoor = (_seen_place(context, *_picture_place(context, cast)), _place_words(context, cast)[1]) if cast else ('', False)
     by = remote(character)
     if by:
         # behind someone on the radio is where they speak from, not the scene's place (Novak at
         # her mission-control consoles was painted on the gantry)
         place = re.sub(r'^by\b.*?\bfrom\s+', '', by) or by
     return {'style': style(context), 'person': _person(context, character), 'mood': (mood or '').strip().rstrip('.'),
-            'place': place, 'light': '' if by else light(context)}
+            'place': place, 'indoor': indoor, 'setting': _seen_setting(context), 'light': '' if by else light(context, indoor)}
 
 
-def _clause(person, hands=99, named=True):
-    held = person['holding'][:hands]
-    looks = person['looks']
-    if named and re.match(r'(A|An|The) ', looks or ''):   # 'Joe, a young man', not 'Joe, A young man'
+def _and(parts):
+    parts = [p for p in parts if p]
+    return parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}" if parts else ''
+
+
+def _clause(person, named=True):
+    """A person in a picture: name, looks, what shows on the body, and the face. Not what they carry:
+    an inventory is not in the hand, and 'carrying the contract' was drawn held up like a placard; the
+    deed or the set-up says what is in someone's hands."""
+    looks = person['looks'] or ''
+    if re.match(r'(A|An|The) ', looks):   # 'Joe, a young man', not 'Joe, A young man'
         looks = looks[0].lower() + looks[1:]
+    mood = _and([m.strip() for m in (person.get('mood') or '').split(',')])
     return ', '.join(p for p in (person['name'] if named else '', looks, person['condition'],
-                                 f"carrying {', '.join(held)}" if held else '') if p)
+                                 f"with {'an' if mood[0] in 'aeiou' else 'a'} {mood} expression" if mood else '') if p)
 
 
 def _join(parts):
@@ -858,42 +904,43 @@ def prompt_tokens(text):
     return _encoder_tokens(text)
 
 
+def _style(facts):
+    return f"Style: {facts['style']}"
+
+
+def _ground(facts):
+    """Where it is, the world that is in, and the light, in sentences."""
+    return [f"The scene is {'inside ' if facts.get('indoor') else ''}{facts['place']}" if facts['place'] else '',
+            f"The world around is {facts['setting'][0].lower()}{facts['setting'][1:]}" if facts.get('setting') else '', facts['light']]
+
+
 def picture_prompt(facts):
-    """A prompt from picture_facts: style, place and light, the setting, one clause per person,
-    how they stand, the deed in front, the danger, then the set-up sentence, which goes when
-    the prompt is over budget (people and the deed never do)."""
-    people = facts['people']
-    deed = facts['deed']
+    """A prompt from picture_facts, for FLUX.2 klein, which takes the words as they are (nothing
+    rewrites them), minds most what comes first, and has no negatives: sentences, not a list of keywords; who is
+    there and what they do first, then the place and its light, the style last. How they stand is said
+    only where neither a deed nor the set-up says what they are doing. The set-up goes when the
+    prompt is over budget; people and the deed never do."""
+    people, deed = facts['people'], facts['deed']
+    number = ('', 'One person', 'Two people', 'Three people', 'Four people')[len(people)]
     # The one doing the deed is told once, with the deed: 'They stand side by side. In the
     # foreground, Joe kneels at the spring' was drawn as the pair standing and a second Joe
     # kneeling in front of them (six pictures in eight of one run).
     doer = next((p for p in people if deed and re.match(rf"{re.escape(p['name'])}\b", deed)), None)
     if doer is not None:
-        rest = [p for p in people if p is not doer]
-        act = deed[len(doer['name']):].strip()
-        who = (f"{len(people)} {'person' if len(people) == 1 else 'people'}, no others: in the foreground, {_clause(doer)}, {act}"
-               + (('; behind, ' + '; '.join(_clause(p) for p in rest)) if rest else ''))
+        rest = '; '.join(_clause(p) for p in people if p is not doer)
+        who = [f"{number}. In the foreground {_clause(doer)}, {deed[len(doer['name']):].strip()}", f"Behind: {rest}" if rest else '']
     else:
-        who = (f"One person, no others: {_clause(people[0])}" if len(people) == 1 else
-               f"{len(people)} people, no others: " + '; '.join(_clause(p) for p in people))
-    where_ = ([f"Interior: inside {facts['place']}, {facts['light']}"] if facts['indoor']
-              else ['Wide view', f"{facts['place']}, {facts['light']}"])
-    head = [facts['style'], *where_, facts['setting'], who,
-            f"They stand {facts['apart']}" if facts['apart'] and doer is None else '',
-            f"In the foreground, {deed}" if deed and doer is None else '',
-            f"{facts['threat'][0].upper()}{facts['threat'][1:]}" if facts['threat'] else '']
-    # the world the place is in stays (a lunar base: dropped, the gantry was drawn on Earth);
-    # the set-up sentence goes first when the prompt is over budget
-    tail = [facts['setup']]
-    while True:
-        prompt = _join(head + tail)
-        if not any(tail) or prompt_tokens(prompt) <= PROMPT_BUDGET:
+        who = [f"{number}: {'; '.join(_clause(p) for p in people)}", deed]
+    near = '' if deed or facts['setup'] or not facts['apart'] else f"They are {facts['apart']}"
+    threat = f"{facts['threat'][0].upper()}{facts['threat'][1:]}" if facts['threat'] else ''
+    for setup in (facts['setup'], ''):
+        prompt = _join([*who, setup, near, threat, *_ground(facts), _style(facts)])
+        if not setup or prompt_tokens(prompt) <= PROMPT_BUDGET:
             return prompt
-        tail[max(i for i, t in enumerate(tail) if t)] = ''   # the set-up sentence first, then the setting
 
 
 def portrait_prompt(facts):
-    person = facts['person']
-    return _join([facts['style'], f"Head and shoulders portrait of {_clause(person, hands=2, named=False)}",
-                  f"Expression: {facts['mood']}" if facts['mood'] else '',
-                  f"Behind, out of focus: {facts['place']}, {facts['light']}" if facts['place'] else ''])
+    person = {**facts['person'], 'mood': facts['mood']}
+    return _join([f"A head and shoulders portrait of {_clause(person, named=False)}",
+                  f"Behind, out of focus: {facts['place']}" if facts['place'] else '',
+                  f"The world around is {facts['setting'][0].lower()}{facts['setting'][1:]}" if facts.get('setting') else '', facts['light'], _style(facts)])

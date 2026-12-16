@@ -198,7 +198,7 @@ Answer in these lines only, each in your own voice, in a sentence or two, and le
         every model tried, 2026-12-15.)"""
         unknown = set(getattr(self, 'unknown_names', None) or ())
         others = [c for c in self.context.actors if c is not self]
-        others = '\n'.join(f"- {'a stranger, whose name you do not know' if c.name in unknown else c.name}: {getattr(c, 'looks', None) or stage._looks(self.context, c)}" for c in others) or '- nobody'
+        others = '\n'.join(f"- {'a stranger, whose name you do not know' if c.name in unknown else c.name}: {stage.ensure_looks(c) or 'in plain sight'}" for c in others) or '- nobody'
         before = '' if not self.pursuit else ("\nWhat you were after until now:\n" + self.pursuit_text()
             + "\n\nHold to it, change it, or let it go, as what you have lived through since would make you. If it has been got, lost or told, say what you are after instead.\n")
         prompt = self.PURSUIT.format(name=self.name, who=self.get_character_description(), drives=drives.drive_lines(self),

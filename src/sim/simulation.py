@@ -305,12 +305,12 @@ class SimulationServer:
             #sim_context loaded and initialized, now set up voice service
             await self.sim_context.start()
 
-            await self.send_world_update()
-            await asyncio.sleep(0.1)
             for char in self.sim_context.actors+self.sim_context.extras:
                 if not char.actor_models:
                     print(f'{char.name} has no actor models')
                 await self.send_character_update(char)
+            await asyncio.sleep(0.1)
+            await self.send_world_update()   # after the portraits: the opening picture's faces take their moods from them
             await asyncio.sleep(0.1)
             
             self.next_actor_index = 0

@@ -338,7 +338,9 @@ Each line is one plain statement of ten words or so, in the second person to {{$
                     if str(getattr(whom, 'name', whom)).lower() == owner.name.lower()]
             if mine:
                 lines.append(f"What they are to you: {', '.join(mine)}.")
-            looks = owner.context._image_description(other) if getattr(other, 'character', None) else ''
+            # what can be seen, not the description's first sentence: that told everyone the widow was 'Ding's mistress'
+            from sim import stage
+            looks = stage.ensure_looks(other) if getattr(other, 'original_character', None) else ''
             if looks:
                 lines.append(f"How they look: {looks.rstrip('. ')}.")
             if self.visible and getattr(other, 'body', None) is not None:
