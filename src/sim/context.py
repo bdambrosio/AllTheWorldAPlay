@@ -1727,6 +1727,9 @@ On #unknown: a character knows what it has lived (see what has happened lately) 
                 may_bring = [] if (threat or survival.hazard_spent(self)) else hazards
                 found = resolver.resolve_setup(self, scene, cast, hazards=may_bring)
                 if found is not None:
+                    for n in found['not_so']:
+                        trace.inconsistency("a scene's set-up", {'the stage manager': n.get('words'), 'the world check': n.get('why')}, used='the world check',
+                                            calls=('reground_scene', 'stage.resolve_setup'), title=scene.get('scene_title'))
                     with self.committing('set'):
                         brought += resolver.apply_setup(self, scene, cast, found)
                     keep = opens_act and not self._exit_parties()   # an act's first scene keeps its planned place (above)

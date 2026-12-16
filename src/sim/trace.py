@@ -30,6 +30,7 @@ class PlayTrace:
         self.context = None
         self.run_id = None
         self.path = None
+        self._calls, self._latest = 0, {}   # the model calls logged so far, and the number of the latest of each tag
 
     @property
     def active(self):
@@ -43,6 +44,7 @@ class PlayTrace:
         self.path = TRACE_DIR / f'{self.run_id}.jsonl'
         self.context = context
         self._pictures = 0
+        self._calls, self._latest = 0, {}
         self._file = open(self.path, 'a', buffering=1)
         self.event('run_start', play=play_name)
         return self.path
@@ -85,6 +87,20 @@ class PlayTrace:
             with self._lock:
                 with open(self.path.with_suffix('.prompts.jsonl'), 'a') as f:
                     f.write(json.dumps(record, default=str) + '\n')
+                self._latest[record['tag']] = self._calls   # its line in the prompt log, from 0
+                self._calls += 1
+        except Exception:
+            pass  # logging must never affect the play
+
+    def inconsistency(self, about, says, used, calls=(), **fields):
+        """Two parts of the engine have said different things of one matter. The play goes on with
+        one of them, and this keeps both, for a reading afterwards (tools/inconsistencies.py): it is
+        never put right where it shows, since it means that two were asked (docs/who-decides-what.md).
+        says: {who says it: what it says}; used: whose the play goes on with; calls: the tags of the
+        model calls that said it, whose latest lines in the prompt log are kept with it (what each was told)."""
+        try:
+            self.event('inconsistency', about=about, says={str(k): str(v)[:400] for k, v in says.items()}, used=used,
+                       calls={t: self._latest[t] for t in calls if t in self._latest}, **fields)
         except Exception:
             pass  # logging must never affect the play
 

@@ -1217,8 +1217,13 @@ End response with:
         self.visible_result = ''
         self.attempt_only = False
             
-        leaving = bool(getattr(act, 'leaves', False)) and self.context.current_scene is not None
+        if self.context.current_scene is not None and stage.off_stage(self):
+            trace.inconsistency('who is in the scene', {'the stage': f'{self.name} has left', 'the scene': f'{self.name} acts'}, used='the scene', character=self.name, deed=str(act_arg)[:200])
+        marked = getattr(act, 'leaves', None)
+        leaving = bool(marked) and self.context.current_scene is not None
         if leaving and not self.context.exit_allowed(self, act):
+            trace.inconsistency('going out of the scene', {'the act': record.left_words(marked), 'the rule that holds an exit': 'stays'}, used='the rule that holds an exit',
+                                calls=('generate_dialog_turn', 'Character.generate_acts', 'stage.resolve_deed'), character=self.name, deed=(getattr(act, 'deed', '') or str(act_arg))[:200])
             act.leaves, leaving = None, False   # the line or deed is played; the scene goes on
         if leaving and act_mode != 'Move' and (getattr(act, 'then_move', '') or '').strip() and isinstance(act.leaves, list):
             # a line or deed that ends in a walk the whole cast takes together: as with a Move
@@ -1448,6 +1453,9 @@ End response with:
                 act_arg = act_arg if meant_as_lie else checked
             act.action = act_arg
             said, self.said = getattr(self, 'said', None), None
+            if said is not None and bool(said.get('went')) != bool(marked) and self.context.current_scene is not None:
+                trace.inconsistency('going out of the scene', {"the actor's mark": record.left_words(marked), "the world's ruling": f"goes: {said['went']['goes']}" if said.get('went') else 'stays'},
+                                    used="the actor's mark", calls=('generate_dialog_turn', 'Character.generate_acts', 'stage.resolve_say'), character=self.name, deed=deed[:200], words=act_arg[:200])
             if said is not None and deed and said.get('deed_refused'):
                 # the deed cannot be done here: the words are still said; the actor is told why,
                 # and it counts against the beat as any refused deed does

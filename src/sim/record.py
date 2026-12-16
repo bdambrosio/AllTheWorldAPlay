@@ -851,6 +851,11 @@ def gone(act):
     return [t for t in targets if t is not None and hasattr(t, 'name') and stage.off_stage(t)]
 
 
+def left_words(leaves):
+    """Who goes, as the engine keeps it (None, 'alone' or the characters who go along), in words."""
+    return 'stays' if not leaves else 'goes alone' if leaves == 'alone' else 'goes with ' + ', '.join(c.name for c in leaves)
+
+
 def judge(context, character, act):
     """Have a Do judged, once, before it can be chosen: act.resolved is what it is made of
     ('drink@Spring1', 'kneel + take the arm of@Joe', 'passing'), or '' when it cannot be done,
@@ -865,7 +870,11 @@ def judge(context, character, act):
     act.found = resolver.resolve(context, character, act)
     act.resolved, act.refusal = ('resolved', '') if act.found['can'] else ('', act.found['why'] or 'it cannot be done here')
     if act.found['can']:
+        marked = getattr(act, 'leaves', None)
         act.leaves, act.leaves_to = resolver.leaving(context, character, act.found)
+        if bool(marked) != bool(act.leaves):
+            trace.inconsistency('going out of the scene', {"the actor's mark": left_words(marked), "the world's ruling": left_words(act.leaves)}, used="the world's ruling",
+                                calls=('Character.generate_acts', 'stage.resolve_deed'), character=character.name, deed=act.action[:200])
     else:
         act.found = None
 

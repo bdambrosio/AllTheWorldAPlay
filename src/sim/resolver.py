@@ -419,6 +419,7 @@ def resolve_words(context, speaker, words, listener=None, about=None, deed=''):
         found = json_reply.parse(reply) if reply else None
         if not isinstance(found, dict) or 'can' not in found:
             return None, []
+        found['went'] = next((e for e in found.get('effects') or [] if isinstance(e, dict) and e.get('goes') and not _step(context, speaker, e)), None)   # set beside the mark in Character._acts
         found['effects'] = [e for e in found.get('effects') or [] if isinstance(e, dict) and (not e.get('goes') or _step(context, speaker, e))]   # leaving is the actor's mark; a step within the scene is done
         return found, faults(context, speaker, found)
     found, wrong = ask()
@@ -440,6 +441,8 @@ def resolve_words(context, speaker, words, listener=None, about=None, deed=''):
     elif deed and not found['effects'] and left:
         refused = f'not here: {left}'
     found['deed_refused'] = refused if deed else ''
+    if refused:
+        found['went'] = None
     # a deed done is shown though it changes nothing that lasts; words alone are shown doing
     # something only when they hand a thing over
     found['page'] = str(found.get('page') or '').strip() if (found['effects'] or (deed and not refused)) else ''
@@ -781,7 +784,10 @@ def apply(context, character, act):
         elif e.get('thing'):
             where = find(context, character, e['thing'], e.get('from'))
             if where is None:
-                continue   # made earlier in this deed and not come by: nothing to move
+                # made earlier in this deed and not come by: nothing to move
+                trace.inconsistency('a thing', {'the ruling on the deed': e, 'the stage': 'no such thing is here or held'}, used='the stage',
+                                    calls=('stage.resolve_deed', 'stage.resolve_say'), character=me)
+                continue
             kind, name, holder = where
             if e.get('on'):
                 wearer = _person(context, character, e['on'])
