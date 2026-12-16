@@ -10,8 +10,8 @@ What the check finds is either a mistake (the wrong time of day, someone in the 
 or a new thing. A mistake is written out. A new thing is put in the world's own terms
 (admit): a prop, an item its actions use, a place of a kind it has, a change to a body. Who
 brought it in decides:
-- the plan and the director (a scene's set-up, a staleness intervention): it is made real, so
-  the injury is in the body and the pool can be drunk from;
+- the plan and the director: it is made real, so the injury is in the body and the pool can be
+  drunk from;
 - a character's own deed, or the narrator: an ordinary prop is made real (a farmer's sickle);
   anything that would meet a need or change the odds has to be earned through the world's
   actions, and is refused.
@@ -156,11 +156,12 @@ def cast_note(context):
         return ''
 
 
-def of(context, actor, people=None, full=False):
+def of(context, actor, people=None, full=False, at=None):
     """The record as it bears on what may be said of `actor` and those with it (or of `people`,
     a scene's cast). full: with how everyone is placed, what is held out, who has gone, what the
     stage has refused `actor` in this scene and what the world offers here: the whole stage, for
-    the call that says what a deed does (sim/resolver.py)."""
+    the call that says what a deed does (sim/resolver.py).
+    at: (xy, its name) of a scene's place, for the stage as that scene opens, with `people` there."""
     people = [c for c in (people or [actor] + actor.bystanders()) if world.on(c)]
     # those in the scene by radio are heard, not there: listed apart, so that no narration puts
     # them on the spot (Novak, the Earthside flight director, swung a camera on the gantry)
@@ -168,14 +169,15 @@ def of(context, actor, people=None, full=False):
     heard = actor.hearers() if hasattr(actor, 'hearers') else []
     radio += [c for c in heard if c not in people and (stage.remote(c) or stage.remote(actor))]
     people = [c for c in people if c not in radio]
-    at = stage.here(actor)
+    opens, at = at, at[0] if at else stage.here(actor)
     near = sorted((world.span(context, at, res.xy), rid, res) for rid, res in world.listed(context))
     places = [f"{rid} ({'here' if world.at_place(context, at, res) else world.sight_words(context, at, res.xy)})"
               for d, rid, res in near if world.in_sight(context, at, res)]
     return '\n'.join([
         f'Cast: {cast(context)}',
         f'Time: {stage.clock(context)}',
-        'Present: ' + '; '.join(f'{c.name} {stage.remote(c) or stage.where(context, stage.here(c))}' for c in people) + '. Nobody else.',
+        'Present: ' + (f"{', '.join(c.name for c in people)}, at {opens[1]}" if opens else
+                       '; '.join(f'{c.name} {stage.remote(c) or stage.where(context, stage.here(c))}' for c in people)) + '. Nobody else.',
         *(['On the radio, not here in person: ' + '; '.join(f'{c.name} ({stage.remote(c) or stage.where(context, stage.here(c))})' for c in radio)]
           if radio else []),
         'Places in sight: ' + (', '.join(places[:16]) or 'none named'),
@@ -633,37 +635,6 @@ class Settled(str):
         self = super().__new__(cls, text or '')
         self.facts, self.refused, self.tainted = tuple(facts), tuple(refused), tainted
         return self
-
-
-SETUP_DEEDS = """A scene of an improvised play opens with a set-up; then the actors play it. The set-up says only how the scene opens: where the cast is, what is there, what presses on them.
-
-<setup>
-{{$setup}}
-</setup>
-
-<what_the_scene_is_for>
-{{$purpose}}
-</what_the_scene_is_for>
-
-Which words of the set-up have a character already do something, so that it is played before the actors begin? A deed is taking, finding, giving, opening, building, barring, eating, deciding, agreeing, or saying something. Being somewhere, wanting, needing, carrying what one carries, watching, keeping a distance, or a thing lying there to be found are not deeds; nor is what was done before the scene opens ('they have drunk their fill', 'having walked here').
-Answer in JSON only: {"deeds": ["<the set-up's own words for each deed, exactly as written>"]}, or {"deeds": []} if there are none.
-</end>
-"""
-
-
-def setup_deeds(context, setup, purpose):
-    """The words of a scene's set-up that already play part of the scene, [str]; [] for none or
-    when the check could not be read. (Told the set-up is the opening only, the stage manager
-    still wrote 'she takes the scarf' and 'Joe kneels to build the fire' into it, and the scene
-    then began with them done.)"""
-    if not (setup or '').strip():
-        return []
-    from utils import json_reply
-    reply = context.llm.ask({'setup': setup, 'purpose': purpose or 'not said'}, [UserMessage(content=SETUP_DEEDS)],
-                            tag='record.setup_deeds', temp=0.1, stops=['</end>'], max_tokens=200)
-    found = json_reply.parse(reply) if reply else None
-    deeds = found.get('deeds') if isinstance(found, dict) else None
-    return [d.strip() for d in deeds if isinstance(d, str) and d.strip()] if isinstance(deeds, list) else []
 
 
 def strip(text, claims):

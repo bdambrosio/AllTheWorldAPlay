@@ -188,8 +188,6 @@ class Character:
         self.step = 2 # start at step 2 to skip first update
         self.update_interval = 4
         self.emotionalStance:EmotionalStance = EmotionalStance()
-        self.decisions:List[str] = [] # a list of decisions made by the character
-        self.avoidance_cnt = 0 # a counter of how many times the character has avoided a decision
         #self.speech_stylizer = SpeechStylizer(self)
 
 
@@ -919,55 +917,6 @@ Here are this character's goals:
 
 
 
-    def repetitive(self, new_response, last_response, source):
-        """Check if response is repetitive considering wider context"""
-        # Get more historical context from structured memory
-        recent_memories = self.structured_memory.get_recent(8)  # Increased window
-        history = '\n'.join(mem.to_string() for mem in recent_memories)
-        
-        prompt = [UserMessage(content="""Given recent history and a new proposed action, 
-determine if the new action is pointlessly repetitive and unrealistic. 
-
-An action is considered repetitive ONLY if it:
-1. Repeats the exact same verbal statement or physical action that was already performed
-2. Adds no new information or progression to the interaction
-
-Important distinctions:
-- Converting internal thoughts into verbal communication is NOT repetitive
-- Similar ideas expressed in different ways are NOT repetitive
-- Questions or statements that naturally follow from previous context are NOT repetitive
-
-Recent history:
-<history>
-{{$history}}
-</history>
-
-New action:
-<action>
-{{$response}}
-</action>
-
-Consider:
-- Does this action repeat an already performed action word-for-word?
-- Does this action naturally progress the interaction?
-- Does this add something new to the scene or conversation?
-- Is this a reasonable next step given the context?
-
-Respond with only 'True' if repetitive or 'False' if the response adds something new.
-End response with:
-</end>""")]
-
-        #print("Repetitive")
-        result = self.llm.ask({
-            'history': history,
-            'response': new_response
-        }, prompt, tag='repetitive', temp=0.2, stops=['</end>'], max_tokens=100)
-
-        if 'true' in result.lower():
-            return True
-        else:
-            return False
-
     async def clear_task_if_satisfied(self, task: Task, consequences='', world_updates=''):
         """Check if task is complete and update state"""
         termination_check = task.termination if task != None else None
@@ -1204,26 +1153,13 @@ End response with:
                 self.context.to_page(self.name, line)
 
     def _promised(self, promises, other):
-        """What a line promised (sim/resolver.py resolve_words). A thing its speaker is to do now,
-        in this scene, is put to the scene as a commitment was at a talk's end: rated once
-        (Context.evaluate_commitment_significance, which passes over what a planned beat already
-        does) and placed if it earns a beat. Each is kept in the ledger, once, for whoever is shown
-        the play's things (record.account 'planner')."""
+        """What a line promised (sim/resolver.py resolve_words): each is kept in the ledger, once, for
+        whoever is shown the play's things (record.account 'planner') and for the world, which closes it. (A
+        thing to be done now was also rated and made a beat: 4 in 31 were placed, since the scene
+        mostly had it planned or the talk was already doing it.)"""
         from sim import ledger
         for p in promises:
             kind, who, what = str(p.get('kind') or '').strip().lower(), str(p.get('who') or ''), ' '.join(str(p.get('what') or '').split())
-            mine = self.name.lower() in who.lower() or who.strip().lower() in ('both', 'they', 'we', 'the two')
-            placed = None
-            if (kind == 'now' and mine and other is not None and ablation.enabled('commitments') and self.context.current_scene
-                    and self.__class__.__name__ == 'NarrativeCharacter'):
-                task = Task(what[:40], what, f'said so to {other.name}', [self], None, termination=f'{what}: done',
-                            start_time=self.context.simulation_time, duration=1)
-                significance = self.context.evaluate_commitment_significance(self, other, task)
-                placed = bool(self.context.place_commitment(self, task, significance))
-                kind = 'standing' if significance == 'STANDING' else kind   # 'stay here', rated a rule to keep
-            # kept, of every kind, once: a promise to do a thing now that the scene did not take up as a
-            # beat is still an agreement ('a page in his best hand' was struck from the next set-up
-            # as never promised)
             book = ledger.of(self.context)
             # (the world is shown the open ones and says which are new: sim/resolver.py)
             if p.get('replaces'):
@@ -1231,7 +1167,7 @@ End response with:
             if what:
                 book.promised.append({'n': len(book.promised) + 1, 'who': who or self.name, 'to': [h.name for h in self.hearers() if h is not self],
                                       'what': what, 'kind': kind or 'later', 'closed': None, 'event': (book.open or [None])[-1]})
-            trace.event('promise', character=self.name, who=who, what=what, when=kind, placed=placed)
+            trace.event('promise', character=self.name, who=who, what=what, when=kind)
 
     async def acts(self, act:Act, target: Character, act_mode: str, act_arg: str='', reason: str='', source: Task=None):
         """Play an act. Whatever it opens as an event of the play (Context.open_event) is closed
@@ -1800,7 +1736,6 @@ End response with:
                                suffix=suffix, 
                                addl_bindings={
                                    "ranked_drives": drives.drive_lines(self, ids=True),
-                                   "my_narrative": self.central_narrative if self.central_narrative else '',
                                    "previous_goal": previous_goal.to_string()+f'\n\n completion statement: {previous_goal.completion_statement}' if previous_goal else '',
                                    "goal_related_memories": "\n".join([m.content for m in goal_memories])},
                                tag = 'Character.generate_goals',
@@ -1854,32 +1789,14 @@ What kind of list this is depends on the focus goal:
 {{$act_specific_narrative}}
 </act_specific_narrative>
 
-In addition, you have your own plans that may or may not be consistent with the central dramatic question. 
-Potential conflict between your own plans and the central dramatic question is real, only you can decide. You may choose deception or surprise to advance your own plans.
-
-<my_narrative>
-{{$my_narrative}}
-</my_narrative>
-
 Scene you will be acting in:
 <scene>
 {{$scene}}
 </scene>
 
-In light of the narrative context above, your tasks should serve story momentum as well as character psychology.
-
-Consider how your chosen task_plan:
-- Advances the central narrative question toward resolution or deepens the mystery
-- Escalates or defuses the current act's dramatic tension, for example by forcing a choice between incompatible drives or goals
-- Creates new conflict, responds to existing conflict, or avoids confrontation, for example by creating a diversion or misdirection
-- Reveals, conceals, or misdirects crucial information
-- Forces decisions from others or demonstrates your own choices
-- Affects your alliances and relationships in service of the story
-
-Choose tasks that drive narrative forward, not just maintain status quo.
+Choose what this person would do here, with these people, wanting what they want. Small and ordinary things are tasks too.
 
 Each task should be a part of the scene worth watching for itself. Do not include tasks merely to fill time or number of tasks.
-Each task should contain the potential for a narrative beat: learn something new, relationship shift, powerful emotion, change in power dynamics, etc.
 Where appropriate, drawn from typical life scripts.
 Also, the collective duration of the tasks should be less than any duration or completion time required for the focus goal.
                               
@@ -1976,7 +1893,6 @@ Place tasks least important to the dramatic context early in the plan when possi
                                 "scene_narrative": scene_narrative,
                                 "act_specific_narrative": self.act_direction(),
                                 "central_narrative": self.story_note(),
-                                "my_narrative": self.central_narrative if self.central_narrative else '',
                                 "scene": self.director_notes(story=False),
                                 "task_plan": "\n".join([t.to_string() for t in goal.task_plan]) if goal.task_plan else '', 
                                 "new_task": new_task.to_string() if new_task else ''},
@@ -2322,8 +2238,6 @@ Respond only with the one act.
                 names += [f'{c.name}: {t.name}' for t in c.focus_goal.task_plan]
         return '\n'.join(names)
 
-    TALK_FOR_A_DEED = 3   # the lines a beat made in talk may have, all told
-
     def natural_dialog_end(self, from_actor):
         """ called from acts when a character says something to this character """
         #if self.actor_models.get_actor_model(from_actor.name).dialog.turn_count > 10):
@@ -2334,8 +2248,6 @@ Respond only with the one act.
         transcript = dialog.get_current_dialog() # this is dialog from the perspective of self.
         plan, at = self.context.scene_integrated_task_plan or [], self.context.scene_integrated_task_plan_index
         beat = plan[at]['task'] if self.context.current_scene and at is not None and at < len(plan) else None
-        if getattr(beat, 'from_talk', False):
-            beat.talk_turns += 1   # every line said under a beat that was made in talk, whichever talk it is in
         carried = getattr(dialog, 'carried', 0)
         if carried and dialog.turn_count + carried > 12 + (4 if stage.kind(self) in ('shared job', 'lull', 'confession', 'play') else 0):
             # a talk that has passed from pair to pair has had its lines, whoever was spoken to last:
@@ -2347,10 +2259,6 @@ Respond only with the one act.
             # whoever is spoken to answers at least once: ending here left the speaker to repeat
             # the same proposal three times to someone who never replied
             return False
-        if getattr(beat, 'from_talk', False) and beat.talk_turns >= self.TALK_FOR_A_DEED:
-            # a beat made in talk is the deed that was promised: a few lines to get to it, no more
-            trace.event('talk_check', listener=self.name, lines=dialog.turn_count, beat='made in talk', awaiting=False, over=True)
-            return True
         if stage.tempo(self) == 'urgent':
             return True   # one exchange, then back to what is happening
         owner = scene_owner.owner_of(self.context)
@@ -2416,27 +2324,6 @@ End your response with:
         print(f'{self.name} natural_dialog_end: rating: {rating}, {end_point}')
         return end_point
     
-    def reflect_on_dialog(self, dialog):
-        """reflect on the thought dialog - duplicate, already have reason_over!"""
-        system_prompt = """You are a rational agent reflecting about your situarion."""
-        prefix = """You are reflecting on your situation given the following insights:
-
-<dialog>
-{{$dialog}}
-</dialog>
-"""
-        suffix = """
-Review all the information above and identify, in light of the focus provided by the dialog, up to 3 new insights or understandings that are significant to your situation and not present explicitly in the other above information.
-An insight might be a new understanding of a relationship (e.g. I am falling in love with ...), a new understanding of a goal (e.g. I should achieve ...), or a new understanding of a situation (e.g. That door is the way out).
-Respond only with a concise statement of no more than 20 words for each new insight.
-Do not include and introductory, discursive, formatting, or explanatory text.
-If you can derive nothing new of significance wrt thought, respond with 'None'.
-"""
-        response = default_ask(self, system_prompt=system_prompt, prefix=prefix, suffix=suffix, addl_bindings={"dialog":dialog}, tag='reflect_on_dialog', max_tokens=70)
-        if response and response.strip().lower() != 'none':
-            self.add_perceptual_input(f'Reflecting:\n {response}', percept=False, mode='thought')
-        return
-            
     def reason_over(self, thought):
         """reason over the dialog"""
         system_prompt = """You are a rational agent reasoning over a thought, capable also of making intuitive leaps."""
@@ -2898,8 +2785,8 @@ End your response with:
     # The actor and the character. The actor is given everything and decides what the turn does; the character is given that,
     # its voice and the talk, and finds the words. The character cannot let slip what it has not been told.
     BRIEF_ASK = """You will not write the line. {name} is played by a performer who has {name}'s voice and has heard the talk, and has none of what you were given above. Tell the performer what this turn is to do, so that they can find the words. What is said above of the line holds for what you ask of it.
-- One thing the turn does to the other person, and how hard. Where {name} still wants something the other has not given, and has reason to go on, the turn goes on after it, from another side or harder; it eases off only if something has been got, or it costs too much.
-- What {name} steers clear of or will not yield. The performer does not know {name}'s secrets and must not learn them from you: name only the subject, as someone who had merely noticed {name} avoiding it would ("last night", "family").
+- One thing the turn does to the other person, and how hard. Pressing, easing, giving some ground and letting it go are all open.
+- What {name} steers clear of or will not yield. The performer does not know {name}'s secrets. If this turn tells one, the first answer says plainly what is told; otherwise the performer must not learn it from you: name only the subject, as someone who had merely noticed {name} avoiding it would ("last night", "family").
 - What is in {name}'s mind or before {name}'s eyes that could come into it: something {name} has seen, knows about or cares for.
 - No wording: no phrase to be spoken.
 
@@ -3379,17 +3266,13 @@ End your response with:
         if stage.kind_note(self):
             parts.append(stage.kind_note(self))
         if d.get('ending'):
-            parts.append(f"What this scene is to settle (it is open: bring it to a head for what {self.name} wants, and let it fall as it falls): {d['ending']}")
+            parts.append(f"What this scene is to settle (it is open, and falls as it falls): {d['ending']}")
         if d.get('goal'):
             parts.append(f"Your objective in it: {d['goal']}")
         if self in getattr(self.context, 'npcs', ()):   # a supporting actor cast for this performance: no card, no past written
             parts.append(f"{self.name} is not one of the people this play is about. {self.name} knows their own place and business, "
                          f"what is given above as known to them, and what they see and hear now. What {self.name} was not there for and has not "
                          f"been told, {self.name} does not know: say so or let it pass, and make up no history, names or reasons to fill it.")
-        if d.get('decision'):
-            choice, reason = d['decision']
-            parts.append(f"In the course of the scene {self.name} comes to choose: {choice}" + (f" ({reason})" if reason else '')
-                         + f". That is not yet chosen when the scene opens; {self.name} gets there.")
         beyond = survival.unseen_note(self)
         if beyond:
             parts.append(f"Stage directions, for choosing where to head. These are places {self.name} has not seen: {beyond}. "
@@ -3398,21 +3281,11 @@ End your response with:
         pursuit = self.pursuit_text() if getattr(self, 'pursuit', None) else ''
         if pursuit:
             parts.append(f"What {self.name} is privately after, in {self.name}'s own words. It runs under the scene and through the play: it colors what "
-                         f"{self.name} does, asks, offers and lets pass, and is never announced or explained. Nobody else here knows it:\n{pursuit}")
+                         f"{self.name} does, asks, offers and lets pass, and is never announced or explained. Nobody else here knows it. What {self.name} would rather keep is {self.name}'s own, to tell or to keep: "
+                         f"pressed, or moved to it, {self.name} chooses as this person would.\n{pursuit}")
         missing = self.does_not_know()
         if missing:
             parts.append(f"What {self.name} does not know (it is found out in the scene, or not at all):\n" + '\n'.join(f'- {u}' for u in missing))
-        if self.context.current_scene is not None and self.context.staying_tasks_left() \
-                and not getattr(self.context, 'active_threat', None) and stage.tempo(self) != 'urgent':
-            parts.append(f"The scene is not over: there is more to be played here. Nobody sets off for anywhere else yet, and {self.name} "
-                         f"does not propose going now; a need to go (water, food, shelter) is spoken of as for after this.")
-        if d.get('keeps'):
-            # (with the pressing gone from a first meeting, Kidd told his lost hours in his fourth
-            # line and Joe his blank night in his second: the plan kept both for the next scene)
-            parts.append(f"What {self.name} keeps back in this scene. {self.name} knows it and it weighs on {self.name}, but it is not said, "
-                         f"not hinted at and not let slip here, however the talk turns: asked near it, {self.name} gives less than the truth, "
-                         f"talks of something else, or says plainly that it is not for telling. A later scene brings it out:\n"
-                         + '\n'.join(f'- {k}' for k in d['keeps']))
         body = '\n'.join(p for p in parts if p) or 'None for this moment: play from the character.'
         return self.NOTES_HEAD.format(name=self.name) + body + self.NOTES_FOOT
 
@@ -3701,21 +3574,6 @@ End your response with:
 
             await self.act_on_action(self.focus_action, self.focus_task.peek())
             
-            # Record turn for staleness detection
-            if hasattr(self.context, 'staleness_detector'):
-                # Also record turns for other affected actors
-                affected_actors = set([self])
-                if hasattr(self.focus_action, 'actors') and self.focus_action.actors:
-                    affected_actors.update(self.focus_action.actors)
-                if hasattr(self.focus_action, 'target') and self.focus_action.target:
-                    if isinstance(self.focus_action.target, (list, tuple)):
-                        affected_actors.update(self.focus_action.target)
-                    else:
-                        affected_actors.add(self.focus_action.target)
-                
-                for actor in affected_actors:
-                    if hasattr(actor, 'name'):  # Ensure it's a valid character
-                        self.context.staleness_detector.record_turn(actor)
             act_count += 1
             if record.beat_refused(self, task):   # the stage will not have what this beat is for: it is given up
                 trace.event('beat_dropped', character=self.name, task=task.name, why='its deed was refused twice')
@@ -3744,20 +3602,6 @@ End your response with:
                 await asyncio.sleep(0)
                 await self.act_on_action(self.focus_action, task)
                 
-                # Record turn for staleness detection
-                if hasattr(self.context, 'staleness_detector'):
-                    affected_actors = set([self])
-                    if hasattr(self.focus_action, 'actors') and self.focus_action.actors:
-                        affected_actors.update(self.focus_action.actors)
-                    if hasattr(self.focus_action, 'target') and self.focus_action.target:
-                        if isinstance(self.focus_action.target, (list, tuple)):
-                            affected_actors.update(self.focus_action.target)
-                        else:
-                            affected_actors.add(self.focus_action.target)
-                    
-                    for actor in affected_actors:
-                        if actor != self and hasattr(actor, 'name'):  # Ensure it's a valid character
-                            self.context.staleness_detector.record_turn(actor)
                     
                 subtask_count += 1
                 while task in self.focus_task.stack and subtask in self.focus_task.stack: 
@@ -3907,42 +3751,6 @@ End your response with:
         }
         return data
 
-    def find_say_result(self) -> str:
-        """Find if recent say action influenced other actors"""
-        # Get recent percepts in reverse chronological order (most recent first)
-        recent_percepts = self.perceptual_state.get_current_percepts()
-        
-        # Find the most recent say by self and collect all percepts after it
-        say_and_after = []
-        found_say = False
-        # Use reversed() to iterate from oldest to most recent
-        for percept in reversed(recent_percepts):
-            if not found_say:
-                # Look specifically for self saying something
-                if (percept.content is not None and percept.content.lower().strip().startswith('you say:')):  # Matches format from perceptual input
-                    found_say = True
-                    say_and_after = []
-            if found_say:
-                say_and_after.append(percept.content)
-                
-        if not say_and_after:
-            return ""
-            
-        # Call LLM to analyze influence (stub for now)
-        #print("Find Say Result",end=' ')
-        prompt = [UserMessage(content=f"""
-Analyze if these percepts show influence from the say action:
- - {'\n - '.join(say_and_after)}
-
-Respond with an extremely terse statement of the effect of the say action.
-Do not include any other text.
-end your response with:
-</end>
-""")]
-        
-        result = self.llm.ask({}, prompt, tag='find_say_result', max_tokens=100, stops=['</end>'])
-        return result or ""
-
     def _explorer_debug(self):
         """Explore panel 'Debug' sections: what the character is doing and why, down to the
         LLM calls it made. Each section is guarded so one bad field cannot blank the panel."""
@@ -4029,7 +3837,6 @@ end your response with:
                 'action': last_act.action if last_act else '',
                 'reason': last_act.reason if last_act else ''
             },
-            'decisions': self.decisions or [],  # ADD THIS LINE
             # what it is privately after in this act, in its own words (NarrativeCharacter.settle_pursuit)
             'pursuit': [{'label': self.PURSUIT_WORDS[t], 'text': self.pursuit[t]} for t in self.PURSUIT_TAGS if self.pursuit.get(t)]
                        if getattr(self, 'pursuit', None) else [],

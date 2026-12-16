@@ -28,7 +28,7 @@ function Scene({ scene, now }) {
       <Field label="Where">{[scene.place, scene.when].filter(Boolean).join(', ')}</Field>
       {(scene.cast || []).map(c => (
         <Field key={c.name} label={c.name}>
-          {c.goal}{c.keeps && c.keeps.length > 0 ? ` (keeps back: ${c.keeps.join('; ')})` : ''}
+          {c.goal}
         </Field>
       ))}
       <Field label="Opens">{scene.setup}</Field>
@@ -80,9 +80,6 @@ function Act({ act, now }) {
         <Scene key={i} scene={scene}
                now={playing && now.scene === scene.number && now.title === scene.title ? now : null} />
       ))}
-      {(act.choices || []).map((c, i) => (
-        <Field key={i} label={`${c.character}'s choice`}>{c.decision} — {c.choice} (in '{c.scene}')</Field>
-      ))}
       <Field label="What it came to">{act.summary}</Field>
     </div>
   );
@@ -117,7 +114,9 @@ function Plan({ plan }) {
             {plan.facts.map((f, i) => (
               <li key={i}>
                 {f.text} <em>({f.of ? `${f.of}'s own past; ` : ''}known to: {(f.known_to || []).join(', ') || 'nobody'}
-                {f.open ? '; behind the open question' : ''})</em>
+                {f.open ? '; behind the open question' : ''}
+                {f.span ? `; may be put from act ${f.span[0]}, due by act ${f.span[1]}` : ''})</em>
+                {f.fallen ? <div className="plan-quote">Fallen: {f.fallen}</div> : null}
               </li>
             ))}
           </ul>

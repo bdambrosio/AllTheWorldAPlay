@@ -37,7 +37,6 @@ class ActRecord:
     plan: Optional[dict] = None        # the integrated act that is performed
     summary: str = ''                  # what happened: scene wrap-ups and assessed outcomes
     post_state: str = ''               # what the next act starts from
-    choices: list = field(default_factory=list)   # choices its scenes turned on: {'scene', 'character', 'decision', 'choice'}
 
     @property
     def title(self):
@@ -54,10 +53,9 @@ class Screenplay:
     frame: dict = field(default_factory=dict)      # 'settles', 'open', 'last'
     clues: list = field(default_factory=list)      # [{'thing', 'place', 'touches'}]
     marks: list = field(default_factory=list)      # [{'who', 'looks', 'touches'}]: a trace of a fact on a person, seen by anyone (director's #mark)
-    facts: list = field(default_factory=list)      # [{'text', 'known_to': [names], 'open': bool}]: what lies behind the play (set_facts)
+    facts: list = field(default_factory=list)      # [{'text', 'known_to': [names], 'open': bool, 'span': (from, by), 'fallen': how}]: what lies behind the play (set_facts)
     standing: bool = False                         # the play stands on a question from its sketch (sim/director.py): its facts are to be found
     known: dict = field(default_factory=dict)      # {name: what that person has come to, of what is so} (director.read)
-    walked_past: int = 0                           # acts in a row that came no nearer to what is so
     threads: list = field(default_factory=list)    # [{'kind': 'found'|'told', 'who', 'what', 'scene'}]: what the play has planted
     act_count: int = 3                             # acts that carry the story; a closing act follows
     acts: list = field(default_factory=list)       # [ActRecord], in the order played
@@ -134,8 +132,7 @@ class Screenplay:
             people = s.get('characters') or {}
             return {'number': s.get('scene_number'), 'title': s.get('scene_title', ''),
                     'place': s.get('location', ''), 'when': s.get('when') or '',
-                    'cast': [{'name': str(name), 'goal': entry.get('goal', '') if isinstance(entry, dict) else '',
-                              'keeps': list(entry.get('keeps') or []) if isinstance(entry, dict) else []}
+                    'cast': [{'name': str(name), 'goal': entry.get('goal', '') if isinstance(entry, dict) else ''}
                              for name, entry in (people.items() if isinstance(people, dict) else [])],
                     'setup': s.get('pre_narrative', ''), 'ending': s.get('post_narrative', ''),
                     'played': bool(s.get('wrapup')), 'wrapup': s.get('wrapup', ''),
@@ -148,7 +145,7 @@ class Screenplay:
                     'roles': dict(a.focus.get('roles') or {}),
                     'opens': plan.get('act_pre_state', ''), 'ending': plan.get('act_post_state', ''),
                     'scenes': [scene(s) for s in plan.get('scenes') or [] if isinstance(s, dict)],
-                    'choices': list(a.choices), 'played': a.performed, 'summary': a.summary}
+                    'played': a.performed, 'summary': a.summary}
         return {'question': dict(self.question), 'frame': dict(self.frame),
                 'facts': [dict(f) for f in self.facts], 'clues': [dict(c) for c in self.clues], 'marks': [dict(m) for m in self.marks],
                 'threads': [dict(t) for t in self.threads], 'known': dict(self.known),
@@ -205,17 +202,56 @@ class Screenplay:
                     known = [by_lower[n.strip().lower()] for n in re.split(r',|\band\b', value) if n.strip().lower() in by_lower]
                 elif key.strip().lower() == 'open':
                     is_open = value.strip().lower().startswith('y')
-            facts.append({'text': text, 'known_to': known, 'open': is_open})
+            facts.append({'text': text, 'known_to': known, 'open': is_open, **self.span(fields)})
         self.facts = facts[:4 if self.standing else 3]
         return self.facts
+
+    def span(self, fields):
+        """When a matter is put, read from 'from act 1 | by act 2': {'span': (1, 2)}. The director sets it,
+        once, before the play (director.BEHIND), and nobody else says when: each planning prompt used to
+        say it in its own way, hold this for a later scene in one and bring it to a head in the next. Which way
+        a matter falls is the characters'. {} in a play without a director; a number left out is the widest."""
+        if not self.standing:
+            return {}
+        number = lambda word, other: next((int(m.group(1)) for f in fields for m in [re.match(rf'{word} act\D*(\d+)', f.strip().lower())] if m), other)
+        last = max(1, self.act_count)
+        by = min(max(number('by', last), 1), last)
+        return {'span': (min(max(number('from', 1), 1), by), by)}
+
+    def matter(self, f, pasts=True):
+        """A fact or a past, named as a matter to be put. pasts=False: that it is someone's past, not what it was."""
+        return (f"{f['of']}'s own past" + (f": {f['text']}" if pasts else '')) if f.get('of') else f['text']
+
+    MATTERS = (('Not yet', "it may show as a trace or a silence; no scene turns on it"),
+               ('Open', "a scene may be about it; it need not be settled"),
+               ('Due in this act', "one scene puts it squarely, and it falls one way or the other: found out or missed, told or refused for good. Nothing says which"),
+               ('Fallen', "it is past; the play goes on from it"))
+
+    def matters_note(self, pasts=True):
+        """For whoever writes the act in hand or its scenes: which matters may be put now. '' when none has a span."""
+        act = self.act.number if self.act else 1
+        rows = {name: [] for name, _ in self.MATTERS}
+        for f in (f for f in self.facts if f.get('span')):
+            at = 'Fallen' if f.get('fallen') else 'Not yet' if act < f['span'][0] else 'Due in this act' if act >= f['span'][1] else 'Open'
+            rows[at].append(self.matter(f, pasts) + (f" ({f['fallen']})" if f.get('fallen') else ''))
+        if not any(rows.values()):
+            return ''
+        if act > self.act_count:   # the closing act puts nothing
+            left = [r for name in ('Not yet', 'Open', 'Due in this act') for r in rows[name]]
+            return ("How the play's matters stand at its end (the director's; no character knows of this list):\n"
+                    + '\n'.join([f'- fallen: {r}' for r in rows['Fallen']] + [f'- never settled, and it may stay so: {r}' for r in left]))
+        return ("When each matter is put (the director's; no character knows of this list):\n"
+                + '\n'.join(f"{name} ({what}):\n" + ('\n'.join('- ' + r for r in rows[name]) or '- nothing') for name, what in self.MATTERS if rows[name] or name != 'Fallen')
+                + "\nIf the people bring one out early, it is out: go on from there.")
 
     def set_past(self, reply, name):
         """Read '#past <name> | <sentence>' for one person and keep it among the facts, known to
         that person alone ('of': whose past it is). Returns the sentence, '' when there is none."""
         for who, text in re.findall(r'^\s*#past\s+([^|\n]+?)\s*\|\s*(.+?)\s*$', reply or '', re.M):
-            text = text.strip(' "')
+            fields = [f.strip() for f in text.split('|')]
+            text = fields[0].strip(' "')
             if who.strip().lower() == name.lower() and text and text.lower().rstrip('.') not in ('none', 'nothing', 'n/a', '-'):
-                self.facts = [f for f in self.facts if f.get('of') != name] + [{'text': text, 'known_to': [name], 'open': False, 'of': name}]
+                self.facts = [f for f in self.facts if f.get('of') != name] + [{'text': text, 'known_to': [name], 'open': False, 'of': name, **self.span(fields)}]
                 return text
         return ''
 

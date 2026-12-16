@@ -13,7 +13,7 @@ Four parties make a performance. What marks the model is what each may decide.
 | **Director** (`sim/director.py`) | Before the play, settles what is secretly so behind the play's question, the things that are traces of it, and a person who knows a part | Say what anyone will do, or how it comes out |
 | **Planner** (acts and scenes; the scene owner) | Lays the play out as matters to be settled: what is at stake in each act and scene, never the result | Decide outcomes, bodies, or what is in the world |
 | **Actors** (`sim/agh.py`) | Speak and act from what they have seen, been told, want and remember | Make something so by saying it |
-| **The world** (set-up check, resolver, keeper, the places, the record) | Says what each proposed set-up, line and deed does, and keeps the one account of it | Want anything, or steer the story |
+| **The world** (resolver, keeper, the places, the record) | Says what each proposed set-up, line and deed does, and keeps the one account of it | Want anything, or steer the story |
 
 Two rules hold it together.
 
@@ -41,7 +41,7 @@ No one piece is new. The combination may be: a truth settled for each performanc
 
 **What is so.** The strongest level. Most generated drama lets the text be the world, so things multiply and people are in two places. Here a deed is refused for a missing key. The risk is the other one: the world was right that nobody held the car keys, and the scene died of it (alex-20261121-173215). A stage manager prevents that by asking, before the scene, what it will need. The set-up check does not yet ask.
 
-**Plot and tension.** The weakest beside the best earlier work. Tension is managed by a few rules of planning ("each scene's matter is harder than the one before") and an intervention when a scene goes stale. Nothing reads what was played for whether it rose.
+**Plot and tension.** The weakest beside the best earlier work. Tension is managed by a few rules of planning ("each scene's matter is harder than the one before"). Nothing reads what was played for whether it rose.
 
 **Character coherence.** Good. Memory, drives, what stands between two people, what each has told whom, names not known until learned; and, which simulations of characters lack, a check that a line claims only what its speaker has seen or been told.
 
@@ -65,7 +65,7 @@ So these are faults in the actor and the character model, not gaps to fill with 
 - **Drives**, whose pull moves with what happens (`drives.appraise`). What they are does not change.
 - **What stands between it and each other person** (shown, seen, owed, wanted, shared, stands), added to after each exchange.
 - **A stance** of three words, re-read as it goes.
-- **Its goal in the scene**, given by the plan and put right by the set-up check.
+- **Its goal in the scene**, given by the plan and settled by the scene planner.
 - **The talk so far**, as text.
 
 ### Why Susan repeated herself
@@ -112,4 +112,4 @@ Less than the earlier draft gave it, and none of it over the actors. Whether ten
 1. Is the running note (1 and 2) one more model call for each turn, or part of the turn's own answer? The second is cheaper and keeps the note in the same breath as the line.
 2. Does the director's impetus belong in what it settles before the play (`director.settle`), beside each person's past, or in its reading after each act?
 3. Should the other actor ever see any of this? A person's sense that the other is wearing thin comes from what they do and say, which argues no.
-4. The set-up check asking what a scene will need that is not there (the car keys): a small change, and separate from all of the above.
+4. The scene planner asking what a scene will need that is not there (the car keys): a small change, and separate from all of the above.

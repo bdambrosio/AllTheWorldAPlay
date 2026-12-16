@@ -202,11 +202,11 @@ def _provider(name):
 REASONING_GROUPS = {
     # what the audience reads, and the check on it
     'page': ('Character.generate_acts', 'generate_dialog_turn', 'bystander_cut_in', 'Context.do', 'Context.look',
-             'record.check', 'reground_scene'),
+             'record.check', 'plan_scene'),
     # plans and judgements behind the page
-    'plan': ('NarrativeCharacter.write_narrative', 'NarrativeCharacter.replan_narrative_act', 'integrate_narratives',
+    'plan': ('NarrativeCharacter.write_narrative', 'integrate_narratives',
              'Character.generate_task_plan', 'instantiate_narrative_goal', 'check_post_state_ambiguity',
-             'check_decision_required', 'test_termination', 'told_briefly', 'staleness_analysis'),
+             'test_termination', 'told_briefly'),
 }
 REASONING_TOKENS = 3000
 _reasoning: dict = {}
@@ -278,16 +278,15 @@ def reasoning():
 PLAN_TAGS = frozenset((
     'NarrativeCharacter.negotiate_central_narrative', 'merge_central_narratives',
     'NarrativeCharacter.write_narrative', 'integrate_narratives', 'act_central_narrative',
-    'frame_episode', 'NarrativeCharacter.replan_narrative_act', 'NarrativeCharacter.replan_scene',
-    'reground_scene', 'plan_serves_drives',
+    'frame_episode', 
+    'plan_scene', 
     'scene.outcomes',   # a scene's planned ending as what to watch for (sim/scene.py): written once, read at every check
     'scene.beats',      # the actors' proposals arranged into the scene's beats (sim/scene.py)
-    'check_decision_required',   # whether a scene turns on a choice is the director's judgement
     'check_post_state_ambiguity',
     'director.answers', 'director.behind', 'director.read',   # what lies behind a play that stands on a question (sim/director.py)
-    'stage.resolve_deed', 'stage.resolve_say', 'stage.resolve_setup'))   # what a deed, a line or a set-up does in the world as it stands (sim/resolver.py)
+    'stage.resolve_deed', 'stage.resolve_say', 'stage.check_scene'))   # what a deed or a line does in the world as it stands (sim/resolver.py); the last is offline (sim/scene_check.py)
 # How hard a call thinks where nothing else says (set_reasoning): the resolver was tested at low.
-TAG_EFFORT = {'stage.resolve_deed': 'low', 'stage.resolve_say': 'low', 'stage.resolve_setup': 'low'}
+TAG_EFFORT = {'stage.resolve_deed': 'low', 'stage.resolve_say': 'low'}
 # More of the play's calls can go to the planner, by group, so that the acting model writes the
 # lines and nothing else (ATWAP_PLAN_GROUPS, e.g. 'world,character';
 # the default is 'lines'; 'none' sends only PLAN_TAGS). A Qwen-acted play lost track of props and dropped what it
@@ -301,11 +300,10 @@ PLAN_GROUPS = {
     'world': ('Context.do', 'Context.look', 'do_consequences', 'record.check', 'record.speech', 'record.admit',
               'record.redo', 'record.resay', 'survival.choose_action', 'test_termination', 'completion_statement',
               'Context.identify_state_changes', 'Context.world_updates_from_act_consequences',
-              'Context.character_updates_from_act_consequences', 'coda_summary', 'equip_cast', 'record.told'),
-    # a character's planning: its scene goal, its task plan, the review of a task, a choice,
-    # what a talk committed it to
-    'character': ('instantiate_narrative_goal', 'Character.generate_task_plan', 'Character.generate_goals', 'review_task',
-                  'NarrativeCharacter.decide', 'extract_commitments_following_conversation', 'evaluate_commitment_significance'),
+              'coda_summary', 'equip_cast', 'record.told'),
+    # a character's planning: its scene goal, its task plan, the review of a task, what a talk committed it to
+    'character': ('instantiate_narrative_goal', 'Character.generate_task_plan', 'Character.generate_goals', 
+                  'extract_commitments_following_conversation'),
 }
 
 

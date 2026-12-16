@@ -310,25 +310,6 @@ def goal_satisfied(character, goal):
                 trace.event('drive_evolved', character=character.name, was=drive.text, now=new.text)
 
 
-def denied(character, ref, choice):
-    """The character has made a choice that gives up a drive: it recedes as a standing want."""
-    drive = find(character, ref)
-    if drive is None:
-        return
-    settle(character)
-    drive.baseline *= 0.5
-    drive.touch('given_up', 0.5, f'by choosing: {choice}'[:120], _now(character))
-
-
-def nudge(character, ref, up):
-    """A director's intervention raises or lowers a drive. Returns the drive, or None."""
-    drive = find(character, ref)
-    if drive is not None:
-        settle(character)
-        drive.touch('threat' if up else 'eased', 0.8, 'a sudden turn of events', _now(character))
-    return drive
-
-
 def for_ui(character):
     """Recent notices as the Explore panel's 'signals' rows."""
     return [{'text': n.text, 'drives': [d.text], 'type': n.kind, 'signals': [f'strength {n.strength:.2f}'],

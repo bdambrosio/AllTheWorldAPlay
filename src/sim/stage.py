@@ -62,7 +62,8 @@ The scene in which two people first speak to each other is never a confrontation
 What bodies do in a scene is whatever a person could really do there with their body and what is at hand, and the world says what comes of it when the scene is played. A set-up or an ending does not say what a deed came to, nor has one person moved or held by another, nor a thing that is not listed as there; what the world has rules for (buying, selling, pay, what is made and where, what changes hands by deed) happens only as the facts under Places give it.
 A thing a scene needs that nobody has yet is there only if someone makes or gets it on stage first, as those facts allow: in that scene, or in one before it. Nothing is made, fetched, sent or agreed in the hours that pass between scenes. Where no scene provides it, the scene is about what can be settled without it.
 Trust, forgiveness, love or an alliance is never an ending merely declared ("says she trusts him"). It is shown by what it costs: telling something that exposes the teller, giving up a position held until now, or letting go of a way out (staying when one could leave, letting the other lead or keep the watch). A thing handed over counts only when it is a thing the world holds.
-A confrontation ends, in that scene, with something given, taken, found out or refused for good. It never ends with the question put off ("deferred", "later", "tomorrow", "on the road", "not dropped"): what a character will not give is refused there, and the next scene goes on from the refusal, not back to the question."""
+What a scene settles goes by its kind. A confrontation: a matter between them, granted or refused. A confession: whether a thing is told. A shared job, a lull, play: what they come to know of each other, or get done together; there is nothing in it to win, and nobody is pressed to an answer.
+A matter that is due is not put off ("later", "tomorrow", "on the road"): what a character will not give is refused there, and the next scene goes on from the refusal, not back to the question."""
 
 
 def here(character):
@@ -233,6 +234,27 @@ places_named = world.named_in    # the ids of the places a text names
 where = world.where              # a position in words: 'at Well5', '6 tiles North of Well5'
 
 
+def scene_place(context, location, characters):
+    """Where a scene of this location and cast is played: (the spot, its name). The one answer, for the
+    check of a scene before its cast is moved and for moving them (set_scene)."""
+    previous = getattr(context, 'previous_scene', None) or {'cast': (), 'xy': None}
+    carried = [c for c in characters if c.name in previous['cast']]
+    # the scene is where those there in person are, not where a voice on the radio is
+    carried = [c for c in carried if not (getattr(c, 'remote', None) or '').strip()] or carried
+    first = next((c for c in characters if not (getattr(c, 'remote', None) or '').strip()), characters[0])
+    # with nobody carried over, the scene is where its own cast is ('same' sent a scene set in
+    # Fouan's kitchen, with Fouan and his daughter in it, to the farm the last scene was played at)
+    anchor = here(carried[0]) if carried else here(first)
+    target = resolve(context, location, anchor)
+    if target is None:
+        # 'same' after the cast walked out for a named place: the scene is where they went
+        names = {c.name for c in characters}   # where this scene's own cast went, not someone who walked off alone
+        gone_to = [e.get('to') for e in getattr(context, 'last_scene_exits', []) if e.get('to') and e.get('who') in names]
+        target = next((t for t in (resolve(context, g, anchor) for g in gone_to) if t), None)
+    xy, place = target if target else (anchor, None)
+    return xy, place or where(context, xy).removeprefix('at ')
+
+
 def set_scene(context, scene, characters, opens_act):
     """Bring the scene's cast together at the scene's place and return the line that says so
     ('' when nobody moves). A scene continues the one before it: unless its location names
@@ -244,22 +266,9 @@ def set_scene(context, scene, characters, opens_act):
     clock moves on by the longest walk."""
     if not characters:
         return ''
-    previous = getattr(context, 'previous_scene', None) or {'cast': (), 'xy': None}
-    carried = [c for c in characters if c.name in previous['cast']]
-    # the scene is where those there in person are, not where a voice on the radio is
-    carried = [c for c in carried if not (getattr(c, 'remote', None) or '').strip()] or carried
-    first = next((c for c in characters if not (getattr(c, 'remote', None) or '').strip()), characters[0])
-    # with nobody carried over, the scene is where its own cast is ('same' sent a scene set in
-    # Fouan's kitchen, with Fouan and his daughter in it, to the farm the last scene was played at)
-    anchor = here(carried[0]) if carried else here(first)
-    target = resolve(context, scene.get('location'), anchor)
-    if target is None:
-        # 'same' after the cast walked out for a named place: the scene is where they went
-        names = {c.name for c in characters}   # where this scene's own cast went, not someone who walked off alone
-        gone_to = [e.get('to') for e in getattr(context, 'last_scene_exits', []) if e.get('to') and e.get('who') in names]
-        target = next((t for t in (resolve(context, g, anchor) for g in gone_to) if t), None)
-    xy, place = target if target else (anchor, None)
-    scene['place'] = place or where(context, xy).removeprefix('at ')
+    xy, place = scene_place(context, scene.get('location'), characters)
+    named = world.place(context, place) is not None
+    scene['place'] = place
     context.previous_scene = {'cast': tuple(c.name for c in characters), 'xy': xy}
     movers, longest, ride = [], 0.0, None
     for character in characters:
@@ -270,7 +279,7 @@ def set_scene(context, scene, characters, opens_act):
                 character.body.sheltered = True
             continue
         if world.on_the_spot(context, here(character), xy):   # already there: a step or two needs no telling
-            if place:
+            if named:
                 world.put(character, xy)
             continue
         if opens_act:
@@ -298,15 +307,17 @@ def set_scene(context, scene, characters, opens_act):
     return line
 
 
-def gazetteer(context):
+def gazetteer(context, opens=None):
     """The stage for a playwright prompt: where each cast member is, and the named places
     nearest the cast with what each offers (and to whom, when a place is someone's own) and
     how far it is. Every kind of place that offers an action is listed at least once, however
-    far, so the plan knows it exists, and so is every place where a clue lies."""
+    far, so the plan knows it exists, and so is every place where a clue lies.
+    opens: a scene's spot, for the places as that scene opens, with its cast there."""
+    here = (lambda c: opens) if opens else globals()['here']
     cast = [c for c in context.actors if world.on(c)]
     if not cast or not world.places(context):
         return ''
-    lines = ['Where the cast is: ' + '; '.join(f'{c.name} {remote(c) or where(context, here(c))}' for c in cast) + '.']
+    lines = [] if opens else ['Where the cast is: ' + '; '.join(f'{c.name} {remote(c) or where(context, here(c))}' for c in cast) + '.']
     cast = [c for c in cast if not remote(c)] or cast   # places are reckoned from those who can walk to them
     places = sorted(((min(world.span(context, here(c), res.xy) for c in cast), rid, res)
                      for rid, res in world.listed(context)), key=lambda p: p[:2])

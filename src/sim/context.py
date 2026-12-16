@@ -147,7 +147,6 @@ class Context():
         self.standing_question = ''      # the question the play stands on tonight, written by the director
         self.narrative_level= False
         self.scene_integrated_task_plan: List[Dict[str, NarrativeCharacter, Task]] = []
-        self.scene_task_budget = 0  # plan length at scene start (place_commitment, run_scene)
         # concrete physical events (acts with visible results, travel, hazards), newest last; fed to
         # dialog and act prompts so characters respond to what actually happens (add_event)
         self.recent_events = collections.deque(maxlen=16)
@@ -166,10 +165,6 @@ class Context():
         self.current_act = None
         self.embedding_model = None
         
-        # Initialize narrative staleness detection
-        from sim.narrative_staleness import NarrativeStalnessDetector
-        self.staleness_detector = NarrativeStalnessDetector(self, window_size=5)
-        self.previous_interventions = []
 
         for actor in self.actors + self.extras + self.npcs:
             print(f"Context initializing {actor.name}")
@@ -967,49 +962,6 @@ End your response with:
             updates = ''
         return updates
 
-    def character_updates_from_act_consequences(self, consequences, actor):
-        """ This needs overhaul to integrate and maintain consistency with world map."""
-        prompt = [UserMessage(content="""Given the following immediate effects of an action on the environment, generate zero to two concise sentences to add to the actor's state description.
-It may be there are no significant updates to report.
-Limit your changes to the consequences for elements in the existing state or new elements added to the state.
-Most important are those consequences that might activate or inactive tasks or actions by actors.
-
-<actionEffects>
-{{$consequences}}
-</actionEffects>
-
-<environment>
-{{$state}}
-</environment>
-                              
-<actor state>
-{{$actor_state}}
-</actor state>
-
-Your response should be concise, and only include only statements about changes to the actor's state.
-Do NOT repeat elements of the existing actor's state, respond only with significant changes.
-Do NOT repeat as an update items already present at the end of the actor state statement.
-Your updates should be dispassionate. 
-Use the following XML format:
-<updates>
-concise statement(s) of significant changes to Environment, if any, one per line.
-</updates>
-
-Include ONLY the concise updated state description in your response. Limit your response to about 20 words.
-Do not include any introductory, explanatory, or discursive text, or any markdown or other formatting. 
-End your response with:
-</end>""")
-                  ]
-
-        response = self.llm.ask({"consequences": consequences, "actor_state": actor.narrative.get_summary('medium'), "state": self.current_state},
-                                prompt, tag='Context.character_updates_from_act_consequences', temp=0.5, stops=['</end>'], max_tokens=60)
-        updates = xml.find('<updates>', response)
-        if updates is not None:
-            self.current_state += '\n' + updates.strip()
-        else:
-            updates = ''
-        return updates
-    
     AWAY = 60   # minutes: someone who means to be away longer than this is not waited for in the scene
 
     async def come_back(self, character=None):
@@ -1118,7 +1070,6 @@ The answer is what the audience is shown of the look: what {{$name}} sees or hea
 - Nothing follows the look: no one acts.
 If the look shows {{$name}} nothing new (no movement, no change, the same trees), respond with the single word: nothing
 At most two sentences, 50 words.
-{{$rejected}}
 End your response with:
 </end>
 """)]
@@ -1138,11 +1089,9 @@ End your response with:
                   "danger": record.danger(actor) or 'none', "cast": record.cast(self),
                   "bodies": '; '.join(f'{c.name}: {c.body.summary(public=True)}' for c in [actor] + actor.bystanders()
                                       if getattr(c, 'body', None) is not None) or 'not tracked'}
-        narrate = lambda rejected='': self.llm.ask({**inputs, "rejected": rejected}, prompt, tag='Context.look', temp=0.7,
-                                                   stops=['</end>'], max_tokens=300)
+        reply = self.llm.ask(inputs, prompt, tag='Context.look', temp=0.7, stops=['</end>'], max_tokens=300)
         nothing = lambda text: '' if re.fullmatch(r'\W*nothing\W*', (text or '').strip(), re.I) else text
-        settled = record.settle(self, actor, f'looks: {action}', None, nothing(narrate()), lambda note: nothing(narrate(note)), kind='look') or ''
-        consequences = str(settled)   # what was seen; a look settles nothing in the world
+        consequences = nothing(reply) or ''   # what was seen; a look settles nothing in the world
 
         if consequences.endswith('<'):
             consequences = consequences[:-1]
@@ -1396,124 +1345,9 @@ End your response with:
             actor.add_to_history(f"you notice {updates}\n")
             actor.update()  # update history, etc
             
-        # Record character states for staleness detection - moved to run_scene
-        #if hasattr(self, 'staleness_detector'):
-        #    # Run staleness analysis periodically
-        #    try:
-        #        staleness_analysis = await self.staleness_detector.analyze_staleness(changes)
-        #        if staleness_analysis and self.staleness_detector.should_trigger_intervention(staleness_analysis):
-        #            await self.inject_staleness_intervention(staleness_analysis)
-        #    except Exception as e:
-        #        traceback.print_exc()
-        #        print(f"Staleness detection error: {e}")
-                
         return response
 
 
-    async def inject_staleness_intervention(self, analysis: Dict[str, Any]):
-        """Inject an intervention to combat narrative staleness"""
-        intervention_type = analysis.get('intervention_type', 'environmental')
-        intervention_description = analysis.get('intervention_description', 'A sudden change occurs')
-        staleness_score = analysis.get('staleness_score', 0)
-        primary_factors = analysis.get('primary_factors', [])
-        
-        print(f"\n🎭 STALENESS DETECTED (Score: {staleness_score})")
-        print(f"   Factors: {', '.join(primary_factors)}")
-        print(f"   Injecting {intervention_type} intervention: {intervention_description}")
-        # The director may bring new things in, in the world's terms (sim/record.py). What cannot
-        # be put in those terms is taken out before anyone hears of it; an intervention that was
-        # nothing else is not made at all (it used to reach every character as a percept, and
-        # the next scene was rewritten around it).
-        cast = [c for c in self.actors if getattr(c, 'body', None) is not None]
-        if survival.config(self) and cast and ablation.enabled('narration_gate'):
-            newcomers = bool(analysis.get('entities', {}).get('new_character'))
-            found = record.check(self, cast[0], 'The director brings an event into the play.', None,
-                                 intervention_description, people=cast) or []
-            # A danger the intervention has coming is a 'presence' like any other, and is refused: the
-            # director's own danger is a real one (survival.director_hazard), never words. (The names of
-            # the world's dangers were looked for in the claims, and a list of verbs said whether one
-            # was arriving; one that was became words that nothing answered.)
-            claims = [(k, w) for k, w in found if k != 'place' and not (k == 'presence' and newcomers)]
-            # The director's own people are the director's to move: a supporting actor it has come
-            # to the leads is walked there, and how such a person is said to be is theirs to play.
-            # (Mara, sent from her hut to cross the leads' path, was refused as someone 'not
-            # present', and the play sat at her door for five scenes: lost-20261119-160400.)
-            moved = []
-            for kind, words in list(claims):
-                who = next((c for c in self.supporting() if re.search(r'\b' + re.escape(c.name.lower()) + r'\b', words.lower())), None)
-                if who is None or kind not in ('presence', 'condition', 'body'):
-                    continue
-                claims.remove((kind, words))
-                if kind == 'presence' and who not in moved and stage.here(who) != stage.here(cast[0]):
-                    with self.committing('director', who):
-                        world.put(who, stage.here(cast[0]))
-                        ledger.of(self).wrote('position')
-                    who.look()
-                    moved.append(who)
-            if moved:
-                trace.event('director_moves', who=[c.name for c in moved], to=list(stage.here(cast[0])))
-            with self.committing('director'):
-                made, refused, remaining = record.admit(self, cast[0], claims, intervention_description, 'director', people=cast)
-            trace.event('intervention_check', made=made, refused=[f'{k}: {w}' for k, w in remaining], text=intervention_description)
-            if remaining:
-                # an intervention is one event: with a part of it refused (the wounded dog), what is
-                # left ('stopping to tend the animal') stands on nothing, so none of it is made
-                return None
-
-        for character in analysis['entities']['new_character']:
-            #<new_character name="Storm Chaser" 
-            # description="A mysterious outsider caught in the storm, bringing urgent news." 
-            # motivation="To seek shelter and reveal critical information." 
-            # drives="Revelation"/>
-            character_name = world.token(character['name'])
-            character_description = character['description'] + '. '+character['motivation']
-            # a supporting actor from here on, beside the leads (they were made at the map's corner and
-            # listed twice, as an extra and as an npc)
-            new_character = self.cast_part(character_name, character_description,
-                                           wants=[d.strip() for d in character['motivation'].split('.') if d.strip()][:2])
-
-        for state_change in analysis['entities']['state_change']:
-            print(f"State change: {state_change['name']} - {state_change['drive']} - {state_change['value']}")
-            # the drive is named by id, text or a paraphrase ('love_and_belonging'); it was looked
-            # up by exact text, so no intervention ever changed a drive
-            character, _ = self.resolve_character(state_change['name'])
-            drive = drive_model.nudge(character, state_change['drive'], up='-' not in state_change['value']) if character else None
-            if drive is None:
-                logger.warning(f"staleness intervention: no drive '{state_change['drive']}' for {state_change['name']}")
-
-        # Inject the intervention into the world state
-        self.current_state += f"\n\n{intervention_description}"
-            
-        # Notify all characters about the intervention
-        for actor in self.everyone():
-            actor.add_perceptual_input(intervention_description, mode='environmental')
-            
-        # a director's note: it reaches the characters (above) and the trace, not the audience
-        trace.event('staleness_intervention', type=intervention_type, text=intervention_description)
-            
-        await asyncio.sleep(0.1)
-        self.previous_interventions.append(intervention_description)
-        return intervention_description
-    
-    async def generate_environmental_intervention(self):
-        """Generate an environmental intervention event"""
-        # Get current location context
-        location_context = ""
-        for actor in self.actors:
-            if world.on(actor):
-                location_context = f"Characters are in {world.region(self, world.at(actor)).lower()} terrain"
-                break
-        
-        environmental_events = [
-            f"The weather suddenly changes, bringing unexpected {random.choice(['rain', 'wind', 'fog', 'sunlight'])}",
-            f"A distant {random.choice(['sound', 'light', 'smoke', 'movement'])} catches everyone's attention",
-            f"The ground {random.choice(['trembles slightly', 'shifts', 'reveals something hidden'])}",
-            f"An unexpected {random.choice(['door opens', 'path appears', 'structure becomes visible'])}",
-            f"The environment {random.choice(['grows quieter', 'becomes more active', 'changes temperature'])}"
-        ]
-        
-        return random.choice(environmental_events)
-    
     async def generate_character_intervention(self):
         """Generate a character-based intervention event"""
         character_events = [
@@ -1620,199 +1454,192 @@ End your response with:
             except Exception as e:
                 print(f'Error establishing tension points: {e}')
 
-    async def reground_scene(self, scene, cast, opens_act=False):
-        """Fit a planned scene to where the play now stands. An act's scenes are all written
-        before any is played, so a later scene can assume a world that has moved on: 'March to
-        the Spring' opened with the cast at the spring, and scenes walked them back to a place
-        they had left so the plan could happen there. One LLM call just before the scene keeps
-        its purpose and goals and corrects place, set-up and ending in place. Returns True when
-        the scene's purpose has already happened and it should not be played.
-        The result is then held to the world's record like any narration (sim/record.py): a plan
-        is where an injury nobody has, or a cache of supplies the world does not hold, used to
-        come in, and everything after played along. opens_act: the scene keeps its planned place
-        and is not skipped."""
-        prompt = [UserMessage(content="""You are the stage manager of an improvised play. The next scene was planned before the earlier scenes of this act were played. Fit it to where things actually stand, keeping its dramatic purpose.
+    PLAN_SCENE = """You are the scene planner of an improvised play: you write the scene that is about to be played. The act's plan gave it in outline, before the scenes before it were played. Write it for where things now stand, and keep what it is for.
 
 <planned_scene>
 {{$scene}}
 </planned_scene>
 
 <where_things_stand>
+The world: {{$world}}
 Everyone in the play, and whether each is he or she: {{$cast}}.
+In this scene:
+{{$people}}
 It is now {{$clock}}.
 {{$places}}
 Bodies and what each carries: {{$bodies}}
-Dangers this world has: {{$hazards}}. Now: {{$danger}}.
+Dangers this world may bring on now: {{$hazards}}. On the cast now: {{$danger}}.
 {{$clues}}
 {{$facts}}
-Where things are now (the world keeps this; a set-up does not move them): {{$things}}
+{{$matters}}
+Where things are now: {{$things}}
 Where the cast last went: {{$left_for}}
 What has happened lately:
 {{$events}}
 </where_things_stand>
 
-Rules:
-- location: "same" unless the scene's action cannot happen where the cast now is. Never send them back to a place they have just left only because the plan named it.
-- If the cast walked out of the last place for somewhere (see 'Where the cast last went'), the scene is where they went: name that place, or the listed place nearest the way they went. A scene back at the place they left must open with them coming back to it, and why.
-- A scene is played in one place with its cast together. The set-up does not send them apart or off on separate errands; if the plan has them part and meet again, set the scene where they meet.
-- The set-up must start from what is true now: nobody arrives where they already are, wants what their body already has (see Bodies), or lacks what they already hold.
-- The scene's hour is settled: {{$hour}}
-- Write the set-up and ending for the time the scene is played in, and make the title fit it. Do not state the time of day in the set-up unless it matters to what happens: the heading gives it.
-- The scene is played in a world that keeps count. It may use what is there: the places listed, what the cast carries, and the dangers named above (a set-up that brings one on makes it real). It may also bring in something new, which is then real for the rest of the play, so bring in only what the plan truly needs: an object, a source of water, food or shelter. No animal or danger other than those named. Do not write as already so what Bodies and the list do not show (nobody is 'still injured' who is unhurt).
-- The world, not you, decides what happens to bodies and how a danger ends, and it decides when the scene is played. The set-up may bring a danger on; neither set-up, ending nor goals say that it strikes, whom it hurts, that it is driven off, or that anyone is wounded, healed or fed. Where the plan says so, keep what the scene is for and leave that out.
-- If the scene turns on a thing being found, read, shown or handed over (a note, a tool, a mark on a wall), and the lists above say where that thing is, the thing stays there: the scene's location is that place, by its exact name, whatever place the plan named. If the cast cannot be there, the thing is not in this scene, and the set-up, ending and goals are about something that is. If the thing is new, the set-up puts it in the scene. Either way the set-up says plainly where it lies, so that it is there to be found: "Under the bedding lies a torn page of handwriting." A thing only hinted at ("something left behind") is not in the world, and nobody can find it.
-- The ending is what the scene is to settle, never how it is settled: one or two matters that are open between the characters as it begins, each written as 'whether ...' or as the thing to come out ('Whether Mara lets them shelter at the hut, and on what terms'; 'What the two make of the cut in the bark, and whether they follow it'). Write it so that either answer could be seen or heard on stage, and give neither. A matter is something they are at odds over or do not yet know, not a detail of how the plan had it done (which words, which hand, which joke). Which way it falls, who gives way, who speaks first, who takes whose hand, who stays and who goes are the actors' to play: they are not in the ending. Where the plan's ending says what someone does, says, decides or keeps back, keep the matter that would settle and leave the deed out. It is not an event of the body or of the danger.
-- If a danger is on the cast now (see Now), the scene opens with it and is about meeting it; do not skip the scene.
-- If everything the scene was for has already happened, skip it.
-- Otherwise change as little as you can.
-{{$rejected}}
+<leanings>
+{{$leanings}}
+</leanings>
+Each of them was asked alone, just now, what they are inclined to next, and nobody else in the play has heard it. A leaning is a preference: it is not a plan, a decision or something that will happen. Weigh it with what the scene is for: where the two can meet, set the scene so that the person has room to go after it, and let the goal be put as they would want it. Where they cannot, what the scene is for comes first. Show nobody's leaning in the set-up, let no other person know of it, and leave the ending as open as it was.
+
+What the scene must be true to:
+{{$rules}}
+
+How to write it:
+{{$where}}
+- The scene is played with its cast together. If the plan has them part and meet again, set it where they meet.
+- It starts from what is true now: whoever is elsewhere now has only just come when it opens, and nobody arrives where they already are, wants what their body already has, or lacks what they already hold.
+- The scene's hour is settled: {{$hour}} Write for that time, and make the title fit it. Leave the time of day out of the set-up unless it matters to what happens: the heading gives it.
+- Bring in only what the scene truly needs.
+- The world decides what happens to bodies and how a danger ends. Neither set-up, ending nor goals say that a danger strikes, whom it hurts or that it is driven off, or that anyone is wounded, healed or fed. Where the plan says so, keep what the scene is for and leave that out.
+- If the scene turns on a thing being found, read, shown or handed over (a note, a tool, a mark on a wall), and the lists above say where that thing is, the thing stays there: the scene's location is that place, by its exact name, whatever place the plan named. If the cast cannot be there, the thing is not in this scene, and the set-up, ending and goals are about something that is. A thing the lists call not yet found is in the world already and nobody in the scene knows of it: do not bring it in, and say nothing of it in the title, the set-up, the ending or the goals; set the scene where it lies, with something to do there that could bring it to light. If the thing is new, the set-up puts it in the scene and says plainly where it lies: "Under the bedding lies a torn page of handwriting." A thing only hinted at ("something left behind") is not in the world, and nobody can find it.
+- The ending is what the scene is to settle, never how it is settled: one or two matters that are open between the characters as it begins, each written as 'whether ...' or as the thing to come out ('Whether Mara lets them shelter at the hut, and on what terms'; 'What the two make of the cut in the bark, and whether they follow it'). Write it so that either answer could be seen or heard on stage, and give neither. It goes by the plan's "kind" of scene: in a confrontation, a matter between them, granted or refused; in a confession, whether a thing is told; in a shared job, a lull or play, what they come to know of each other or get done together, with nothing in it to win. A matter is something they are at odds over or do not yet know, not a detail of how the plan had it done (which words, which hand, which joke). Which way it falls, who gives way, who speaks first, who takes whose hand, who stays and who goes are the actors' to play: they are not in the ending. Where the plan's ending says what someone does, says, decides or keeps back, keep the matter that would settle and leave the deed out. It is not an event of the body or of the danger.
+- If a danger is on the cast now, the scene opens with it and is about meeting it.
+- Otherwise change the plan as little as you can.
 
 Respond with these lines only:
-#skip yes or no
-#location same, or the exact name of a place listed above
+#skip yes only if everything the scene was for has already happened and no danger is on the cast; else no
+#location the exact name of the listed place the scene is played at, also when the cast is there already{{$or_new}}
 #title the scene's title: as planned, unless it names a time of day or a thing that is no longer so
-#setup how the scene opens, one or two sentences, true to where things stand: where the cast is, what is there, what presses on them. It is the opening only: nothing the scene is for (a thing found, a door barred, a choice made, a thing handed over) happens in it; that is played
+#setup how the scene opens, one or two sentences
 #ending what the scene is to settle, one sentence beginning 'Whether' or 'What': the matter, not its answer
-#goal <character name>: what that character wants out of the scene, a few words (one line for each character). The want only: not the steps, the words or the memories they will use to get it, which are the actor's
+#goal <character name>: what that character wants out of the scene, a few words (one line for each character). The want only: not the steps, the words or the memories they will use to get it, which are the actor's; and never what they hide or hold back, which is their own
 #unknown <character name>: a thing that character does NOT know as the scene opens, of what the set-up, ending or goals speak of (one line for each such thing). The line is read by that character's actor: name the matter as the character could wonder about it, beginning 'what', 'who', 'where', 'why', 'how' or 'whether', and put nothing of the answer in it
-#keeps <character name>: a thing that character knows and does NOT say, show or let slip in this scene (one line for each such thing; none for a character who keeps nothing back)
-#thing <name>: where in the place it lies, in a few words (one line for each loose thing the set-up mentions lying at the scene's place; as the world has it, if it already has it)
+#brings <thing, two to five words> | <one word: here when it lies there loose, fixed when it is a part of the place, or the name of whoever has it with them> (one line for each thing the set-up says is there, or with someone, that the world does not hold yet)
+#shows <character name>: how they look, to the eye, two to six words (one line for each such look in the set-up that the world does not show yet)
+#danger what is upon the cast as the scene opens, three to eight words, if the set-up brings one of the dangers above upon them; else leave the line out
+#thing <name>: where in the place it lies, in a few words (one line for each loose thing the set-up mentions lying at the scene's place)
 </end>
 
-On #keeps: read the ending and the goals for what this scene leaves unsaid. Where the ending says a thing is not mentioned, not asked or let pass, where a goal is to hide or cover something, or where the scene is a first meeting and the thing is one a person would not tell a stranger (see Facts for who knows what), give the line: say what the thing is, in the character's own terms ("that he loses hours and cannot say where he was"). Where the ending has the character tell or admit it in this scene, give no line for it. These go to the actors: an actor not told what to hold back tells it in the first minute, and the later scene that was to bring it out has nothing left to do.
-
 On #unknown: a character knows what it has lived (see what has happened lately) and what concerns itself. It does not know another's name before it has been told it, nor another's condition, memories, intentions or secrets, nor what is going to happen, until these are shown or said in its presence. How the scene will turn out is not one of these: nobody knows that, and it needs no line. Give a line for each such thing the scene turns on, as many lines as are needed, and none for a character who is missing nothing. These go to the actors, so that each plays what its character has still to find out.
-{{$strangers}}
-""")]
+{{$strangers}}"""
+
+    NEW_PLACE = """, or the word new, with a line for the place:
+#newplace <what it is called, two or three plain words> | <what kind of place, one or two words> | <inside or beside> | <the listed place it is inside or beside, by its exact name> | <metres from it, 0 when inside> | <open or enclosed> | <one plain sentence, as the places above are described>"""
+
+    def read_scene(self, reply, scene, cast, hazards=()):
+        """The scene planner's answer as a draft of the scene: what it left out is as the plan has it.
+        None when it has no set-up."""
+        lines = [(m.group(1).lower(), m.group(2).strip()) for m in re.finditer(r'^[ \t]*#(\w+)[ \t]+(.+?)(?=^[ \t]*#\w|\Z)', reply or '', re.M | re.S)]
+        one = lambda tag: next((' '.join(v.split()) for k, v in lines if k == tag), '')
+        names = {str(n).lower(): n for n in (scene.get('characters') or {})}
+        def each(tag):   # '#goal Joe: ...' -> [('Joe', '...')], for those of the scene
+            rows = [[p.strip() for p in ' '.join(v.split()).split(':', 1)] for k, v in lines if k == tag and ':' in v]
+            return [(names[n.lower()], text) for n, text in rows if n.lower() in names and text]
+        if not one('setup'):
+            return None
+        draft = {'location': one('location') or 'same', 'title': one('title').strip('"\'') or scene.get('scene_title') or '', 'setup': one('setup'),
+                 'ending': one('ending') or scene.get('post_narrative') or '',
+                 'goals': {n: str((e or {}).get('goal') or '') for n, e in (scene.get('characters') or {}).items() if isinstance(e, dict)},
+                 'unknown': each('unknown'), 'shows': [{'who': n, 'state': text} for n, text in each('shows')][:4],
+                 'brings': [], 'things': [], 'new_place': None, 'danger': ''}
+        draft['goals'].update(dict(each('goal')))
+        here = {c.name.lower(): c.name for c in cast}
+        for k, v in lines:
+            v = ' '.join(v.split())
+            if k == 'brings':
+                thing, _, where = (p.strip() for p in v.partition('|'))
+                if thing and thing.lower().strip(' .') not in ('none', 'nothing') and len(draft['brings']) < 4:
+                    draft['brings'].append({'thing': thing, 'fixed': where.lower().split()[:1] == ['fixed'], 'holder': here.get(where.lower(), '')})
+            elif k == 'thing' and ':' in v:
+                draft['things'].append(tuple(p.strip() for p in v.split(':', 1)))
+            elif k == 'newplace' and world.makes_places(self):
+                parts = [p.strip() for p in v.split('|')]
+                at = world.called(self, parts[3]) if len(parts) >= 7 else None
+                if parts[0] and at is not None:
+                    metres = re.search(r'\d+(?:\.\d+)?', parts[4])
+                    draft['new_place'] = {'name': parts[0], 'kind': parts[1], 'inside': parts[2].lower() == 'inside', 'at': at.id,
+                                          'metres': float(metres.group(0)) if metres and float(metres.group(0)) > 0 else None,
+                                          'enclosed': parts[5].lower() == 'enclosed', 'description': parts[6]}
+        if draft['location'].lower().strip('.') == 'new' and draft['new_place'] is None:
+            draft['location'] = scene.get('location') or 'same'   # a new place it did not describe: the plan's
+        elif draft['location'].lower().strip('.') != 'new':
+            draft['new_place'] = None
+        if hazards and len(one('danger').split()) > 1:
+            draft['danger'] = one('danger').strip(' .')[:90]
+        return draft
+
+    async def plan_scene(self, scene, cast, opens_act=False):
+        """Write the scene that is about to be played: its place, set-up, ending, goals, what it brings in and
+        what each actor is told of what they do not know. What a person keeps back is its own (the pursuit, NarrativeCharacter.settle_pursuit). The scene planner is the one writer of
+        all of it (docs/who-decides-what.md). An act's scenes are written in outline before any is played, so
+        a later one can assume a world that has moved on. Each of the leads in it is first asked what they are
+        inclined to next (NarrativeCharacter.leaning), for the planner alone. What it writes is played: nothing
+        reads it over. (The world used to rewrite the scene, and then to list faults for the planner to answer;
+        half of what it listed was no fault. sim/scene_check.py is that reading, for trying the planner offline.)
+        Returns True when the scene's purpose has already happened and it should not be played."""
         then = self.scene_hour(scene)
-        if opens_act and not survival.config(self):
-            self.move_to_hour(scene, then)
-            return False   # no world to hold an opening scene to
         planned = {k: scene.get(k) for k in ('scene_title', 'location', 'pre_narrative', 'post_narrative', 'characters', 'business', 'tempo', 'kind')}
         part = stage.part_named(scene.get('when'))
         hour = (f'it is played at {then:%H:%M}, {stage.part_of(then)}. The hours until then pass off stage before it opens; the cast is taken to have '
-                'eaten, drunk and rested in them, so the scene is not about that, and nothing else was done in them.' if then is not None else
+                'eaten, drunk and rested in them, so the scene is not about that, and nothing else was done in them: what was promised for those hours is still to do, or was let slip.' if then is not None else
                 'it is played now, straight on from what has just happened.'
                 + (f' The plan has it at {part}, and that is not to be: keep what the scene is for and write it for now.'
                    if part and part != stage.part_of(self.simulation_time) else ''))
-        hazards = survival.dangers(self) or [h['name'].lower() for h in (survival.config(self) or {}).get('hazards', [])]
         threat = getattr(self, 'active_threat', None)
-        inputs = {'scene': json.dumps(planned, indent=1, default=datetime_handler),
+        # one may come on only while the act has not had its one, and none is on the cast
+        hazards = [] if threat or survival.hazard_spent(self) else survival.dangers(self) or [h['name'].lower() for h in (survival.config(self) or {}).get('hazards', [])]
+        bodies = lambda: '; '.join(f'{c.name}: {c.body.summary()}' for c in cast if getattr(c, 'body', None) is not None) or 'not tracked'
+        # An act's first scene keeps its planned place, unless the cast walked out of the last act for
+        # somewhere. (Act 2 was planned at the apple tree after they had left it for the berries; the set-up
+        # was written at the berry bush, the scene was staged at the tree, and the snares at the berries were
+        # spoken of for the rest of the play without ever being seen.)
+        keep_place = opens_act and not self._exit_parties()
+        fixed = stage.scene_place(self, scene.get('location'), cast)[1] if keep_place else ''
+        leanings = [(c.name, c.leaning(then)) for c in cast if c in self.actors and hasattr(c, 'leaning')]
+        inputs = {'scene': json.dumps(planned, indent=1, default=datetime_handler), 'world': resolver.world_lines(self), 'people': resolver.cast_lines(cast),
                   'places': stage.ground(self), 'clock': stage.clock(self), 'hour': hour, 'cast': record.cast(self),
-                  'strangers': self.strangers_note(),
+                  'strangers': self.strangers_note(), 'rules': resolver.scene_rules(self),
+                  'or_new': self.NEW_PLACE if world.makes_places(self) else '',
+                  'where': (f"- The place is settled: this scene opens an act, and is played at {fixed}. The cast is put there for it. Answer #location {fixed}" + (', or new if the plan means a place inside or beside it that is not listed.' if world.makes_places(self) else '.') if keep_place else self.SCENE_WHERE),
+                  'leanings': '\n'.join(f'{n}: {text}' for n, text in leanings if text) or 'Nobody was asked.',
                   'clues': '\n'.join(n for n in (self.screenplay.clue_note(now=lambda c: survival.whereabouts_of(self, c['thing'])),
                                                    self.screenplay.thread_note()) if n),
-                  'bodies': '; '.join(f'{c.name}: {c.body.summary()}' for c in cast if getattr(c, 'body', None) is not None) or 'not tracked',
-                  'hazards': ((', '.join(hazards) or 'none') if not survival.hazard_spent(self) or threat else
-                              'none may come on now: this play has had its danger (it may be spoken of as past)'),
-                  'danger': threat['hazard']['description'] if threat else 'none',
+                  'bodies': bodies(), 'hazards': ', '.join(hazards) or 'none', 'danger': threat['hazard']['description'] if threat else 'none',
                   'events': (' '.join(self.act_scene_wrapups[-2:]) + '\n' + self.recent_events_text(6)).strip(),
                   'things': record.account(self, 'planner', people=cast) or 'nothing tracked',
-                  'facts': self.screenplay.facts_note(pasts=True),
+                  'facts': self.screenplay.facts_note(pasts=True), 'matters': self.screenplay.matters_note(),
                   'left_for': '; '.join(f"{e['who']}" + (f" with {', '.join(e['with'])}" if e.get('with') else '')
                                         + f" left {e.get('from') or 'the last place'} at {e['time']}" + (f", for {e['to']}" if e.get('to') else '') + (f", meaning to be back by {e['back']}" if e.get('back') else '')
                                         for e in self._exit_parties())
                               or 'nobody left; they are where the last scene ended'}
-        checked = bool(survival.config(self)) and bool(cast) and ablation.enabled('narration_gate')
-        changed, claims, note, brought = {}, [], '', []
-        deeds_asked, admitted, ending_asked = False, False, False
-        for attempt in range(3):   # one rewrite for deeds played in the set-up, one for unsupported claims
-            reply = self.llm.ask({**inputs, 'rejected': note}, prompt, tag='reground_scene', temp=0.2, stops=['</end>'], max_tokens=460) or ''
-            find = lambda tag: (hash_utils.find(tag, reply) or '').strip()
-            if find('skip').lower().startswith('y') and not opens_act:
-                return True
-            if attempt == 0:
-                # only now that the scene is to be played (a scene moved the clock seven hours, was
-                # skipped as already done, and the next act opened at dusk without a word), and before
-                # the check that follows, which reads the clock
-                was = scene.get('when')
-                self.move_to_hour(scene, then)
-                if scene.get('when') != was:
-                    changed['when'] = scene['when']
-                if then is not None:
-                    inputs.update(clock=stage.clock(self), hour='it is played now: the hours before it have passed.',
-                                  bodies='; '.join(f'{c.name}: {c.body.summary()}' for c in cast if getattr(c, 'body', None) is not None) or 'not tracked')
-            # An act's first scene keeps its planned place, unless the cast walked out of the last
-            # act for somewhere: then the stage manager's place stands, as for any scene. (Act 2 was
-            # planned at the apple tree after they had left it for the berries; the set-up was
-            # written at the berry bush, the scene was staged at the tree, and the snares at the
-            # berries were spoken of for the rest of the play without ever being seen.)
-            keep_place = opens_act and not self._exit_parties()
-            for key, value in (('location', '' if keep_place else find('location')), ('pre_narrative', find('setup')),
-                               ('post_narrative', find('ending')), ('scene_title', find('title').strip('"\''))):
-                if value and value != scene.get(key):
-                    changed[key] = scene[key] = value
-            for name, goal in re.findall(r'#goal\s+([^:\n]+):\s*(.+)', reply):
-                for key, entry in (scene.get('characters') or {}).items():
-                    if key.lower() == name.strip().lower() and isinstance(entry, dict) and goal.strip():
-                        entry['goal'] = goal.strip()
-            # where in the place each loose thing lies, as the set-up shows it: kept on the thing, so
-            # that what is written of it later puts it there (survival.whereabouts_of, holdings)
-            for name, spot in re.findall(r'#thing\s+([^:\n]+):\s*(.+)', reply):
-                prop = next((p for p in getattr(self, 'props', []) if p['name'].lower() == name.strip().lower()
-                             or p['name'].lower().split()[-1] == name.strip().lower().split()[-1]), None)
-                if prop is not None and not prop.get('spot'):
-                    with self.committing('set'):
-                        prop['spot'] = spot.strip().rstrip('.')[:80]
-            # what each character has still to find out: a note for its actor (Character.director_notes)
-            for entry in (scene.get('characters') or {}).values():
-                if isinstance(entry, dict):
-                    entry['unknown'], entry['keeps'] = [], []
-            for name, missing in re.findall(r'#unknown\s+([^:\n]+):\s*(.+)', reply):
-                for key, entry in (scene.get('characters') or {}).items():
-                    if key.lower() == name.strip().lower() and isinstance(entry, dict) and missing.strip():
-                        entry['unknown'].append(missing.strip())
-            for name, kept in re.findall(r'#keeps\s+([^:\n]+):\s*(.+)', reply):
-                for key, entry in (scene.get('characters') or {}).items():
-                    if key.lower() == name.strip().lower() and isinstance(entry, dict) and kept.strip():
-                        entry['keeps'].append(kept.strip())
-            if checked:
-                # the set-up is resolved against the world in one call (sim/resolver.py
-                # resolve_setup): where the scene is, what the set-up brings that such a place
-                # would have, and the set-up and ending as they may stand. What it brings is in the
-                # world from the scene's opening, by one event.
-                # a danger may come on only while the play has not had its one, and none is on the cast
-                may_bring = [] if (threat or survival.hazard_spent(self)) else hazards
-                found = resolver.resolve_setup(self, scene, cast, hazards=may_bring)
-                if found is not None:
-                    for n in found['not_so']:
-                        trace.inconsistency("a scene's set-up", {'the stage manager': n.get('words'), 'the world check': n.get('why')}, used='the world check',
-                                            calls=('reground_scene', 'stage.resolve_setup'), title=scene.get('scene_title'))
-                    with self.committing('set'):
-                        brought += resolver.apply_setup(self, scene, cast, found)
-                    keep = opens_act and not self._exit_parties()   # an act's first scene keeps its planned place (above)
-                    for key, value in (('location', '' if keep and not found.get('made_place') else found['place']), ('pre_narrative', found['setup']),
-                                       ('post_narrative', found['ending']), ('scene_title', found['title'])):
-                        if value and value != scene.get(key):
-                            changed[key] = scene[key] = value
-                    for name, goal in found['goals'].items():
-                        entry = (scene.get('characters') or {}).get(name)
-                        if isinstance(entry, dict):
-                            entry['goal'] = changed[f'goal {name}'] = goal
-                    # the danger the set-up has on the cast is started with the scene (survival.stage_hazard)
-                    scene['danger'] = found['danger']
-                    note = '; '.join(f"{n.get('words')}: {n.get('why')}" for n in found['not_so'])
-                break
-            if ablation.enabled('narration_gate') and not deeds_asked and attempt < 2:
-                # the set-up is the opening only: what the scene is for is played, not told
-                purpose = f"It is to end: {scene.get('post_narrative', '')}\n" + ' '.join(
-                    f"{name} is to: {(entry or {}).get('goal', '')}" for name, entry in (scene.get('characters') or {}).items())
-                played = record.setup_deeds(self, scene.get('pre_narrative', ''), purpose)
-                if played:
-                    deeds_asked = True
-                    trace.event('setup_deeds', scene=scene.get('scene_title'), deeds=played)
-                    note = ("\nYour set-up has part of the scene already played: " + '; '.join(played)
-                            + ". The set-up is the opening only: where the cast is, what is there, what presses on them. "
-                              "Leave those deeds for the actors to play, and write it again.\n")
-                    continue
-            break   # a world with no mechanics: the set-up stands as written (or as written again above)
-        if checked:
-            trace.event('scene_check', title=scene.get('scene_title'),
-                        outcome='cut' if claims else 'rewritten' if note else 'admitted' if brought else 'ok',
-                        claims=[f'{k}: {w}' for k, w in claims], made=brought, note=note.strip())
-        if changed:
-            trace.event('scene_regrounded', title=scene.get('scene_title'), **changed)
+        reply = self.llm.ask(inputs, [UserMessage(content=self.PLAN_SCENE)], tag='plan_scene', temp=0.2, stops=['</end>'], max_tokens=900) or ''
+        draft = self.read_scene(reply, scene, cast, hazards)
+        if draft is not None and keep_place and draft['new_place'] is None:
+            draft['location'] = scene.get('location') or 'same'
+        if (hash_utils.find('skip', reply) or '').strip().lower().startswith('y') and not opens_act and not threat:
+            return True
+        # only now that the scene is to be played (a scene moved the clock seven hours, was skipped as
+        # already done, and the next act opened at dusk without a word)
+        self.move_to_hour(scene, then)
+        if draft is None:
+            trace.event('scene_planned', title=scene.get('scene_title'), unread=True)   # played as the act's plan has it
+            return False
+        with self.committing('set'):
+            made = self.take_scene(scene, cast, draft)
+        trace.event('scene_planned', title=draft['title'], planned=planned, leanings=dict(leanings), scene=draft, made=made)
         return False
+
+    SCENE_WHERE = """- The place is where the cast now is unless the scene's action cannot happen where the cast now is. Never send them back to a place they have just left only because the plan named it.
+- If the cast walked out of the last place for somewhere (see 'Where the cast last went'), the scene is where they went: name that place, or the listed place nearest the way they went. A scene back at the place they left must open with them coming back to it, and why."""
+
+    def take_scene(self, scene, cast, draft):
+        """The scene as its planner has settled it, written on the plan's own scene and into the world."""
+        scene.update(location='same' if draft['new_place'] else draft['location'], scene_title=draft['title'],
+                     pre_narrative=draft['setup'], post_narrative=draft['ending'], danger=draft['danger'])
+        for name, entry in (scene.get('characters') or {}).items():
+            if isinstance(entry, dict):
+                entry.update(goal=draft['goals'].get(name, ''), unknown=[u for n, u in draft['unknown'] if n == name])
+        made = resolver.apply_scene(self, scene, cast, draft)
+        # where in the place each loose thing lies, as the set-up shows it: kept on the thing, so that
+        # what is written of it later puts it there (survival.whereabouts_of, holdings)
+        for name, spot in draft['things']:
+            prop = next((p for p in getattr(self, 'props', []) if p['name'].lower() == name.lower()
+                         or p['name'].lower().split()[-1] == name.lower().split()[-1]), None) if name else None
+            if prop is not None and not prop.get('spot'):
+                prop['spot'] = spot.rstrip('.')[:80]
+        return made
 
     async def run_scene(self, scene, act=None, opens_act=False):
         """Run a scene. The cast stays where the previous scene left it unless this scene names
@@ -1861,7 +1688,7 @@ On #unknown: a character knows what it has lived (see what has happened lately) 
         # rarely, the director brings on one of the world's dangers; the scene is then fitted to it
         with self.committing('hazard'):
             survival.director_danger(self, characters_in_scene, scene)
-        if await self.reground_scene(scene, characters_in_scene, opens_act):
+        if await self.plan_scene(scene, characters_in_scene, opens_act):
             trace.event('scene_skipped', title=scene.get('scene_title'))
             self.current_scene = None
             return ''
@@ -1935,43 +1762,13 @@ On #unknown: a character knows what it has lived (see what has happened lately) 
             survival.unpose(self)   # and nobody is yet sitting, placed or touching (survival shared actions)
         self.pass_scene()       # nor is anything kept of the last scene's passing acts
 
-        # A choice the scene turns on is made before the scene is played and shapes that
-        # character's goal in it. (It was asked for after the scene, from the plan, so Samantha
-        # 'decided' to follow Joe to a spring she had already reached.) The choice and its
-        # reason are the character's own: they are not lines of the play.
+        # what each actor is told of the scene (Character.director_notes)
         for character in characters_in_scene:
             planned = next((v for k, v in (scene.get('characters') or {}).items() if str(k).lower() == character.name.lower()), None) or {}
             character.direction = {'title': scene.get('scene_title', ''), 'place': scene.get('place', ''),
                                    'setup': scene.get('pre_narrative', ''), 'ending': scene.get('post_narrative', ''),
                                    'goal': planned.get('goal', '') if isinstance(planned, dict) else '',
-                                   'decision': None, 'unknown': list(planned.get('unknown') or []) if isinstance(planned, dict) else [],
-                                   'keeps': list(planned.get('keeps') or []) if isinstance(planned, dict) else []}
-        # A character is given one such choice in an act at most. (Nine scenes in ten were said
-        # to turn on a choice, nearly always the same character's, and each choice gives up one
-        # of that character's drives: by the last act it had none left standing.)
-        act_record = self.screenplay.act
-        decided = {}
-        for decision in await self.check_decision_required(act, scene) or []:
-            character, character_name = self.resolve_character(decision.get('character', ''))
-            if character is None or character not in characters_in_scene or character.name in decided:
-                continue   # one choice for a character in a scene
-            if act_record and any(c['character'] == character.name for c in act_record.choices):
-                trace.event('decision_skipped', character=character.name, why='has chosen once in this act')
-                continue
-            choice_dict = await character.decide(decision, act=act, scene=scene)
-            if choice_dict and choice_dict.get('choice'):
-                choice, reason = choice_dict['choice'], choice_dict.get('reason', '')
-                drive_model.denied(character, choice_dict.get('drive_denied'), choice)
-                # a choice the character will come to in the scene: a note for the actor, not a
-                # memory of having already made it ('I have decided: go with Joe to find water',
-                # remembered by a woman who had not yet spoken to him)
-                character.direction['decision'] = (choice, reason)
-                decided[character.name] = choice
-                if act_record:
-                    act_record.choices.append({'scene': scene.get('scene_title', ''), 'character': character.name,
-                                               'decision': decision.get('decision', ''), 'choice': choice})
-                trace.event('decision', character=character.name, decision=decision.get('decision'),
-                            choices=decision.get('choices'), choice=choice, reason=reason)
+                                   'unknown': list(planned.get('unknown') or []) if isinstance(planned, dict) else []}
 
         #now that all characters are in place, establish their goals
         for character in characters_in_scene:
@@ -2019,10 +1816,8 @@ On #unknown: a character knows what it has lived (see what has happened lately) 
                 self.scene_integrated_task_plan = beats
         self.scene_history = []
         self.scene_integrated_task_plan_index = 0 # using explicit index allows cog cycle to insert tasks!
-        self.scene_task_budget = len(self.scene_integrated_task_plan)  # see place_commitment
         self.send_plan()
-        # where the scene stood when its tasks were planned: a task is looked at again
-        # (refresh_task) only in the light of what has happened since
+        # where the scene stood when its tasks were planned (Character.test_termination reads from here)
         self._scene_plan_mark = (len(self.scene_events), len(self.transcript))
         trace.event('scene_plan', entries=[{'actor': e['actor'].name, 'task_id': e['task'].id, 'task': e['task'].name}
                                            for e in self.scene_integrated_task_plan])
@@ -2038,14 +1833,6 @@ On #unknown: a character knows what it has lived (see what has happened lately) 
                 # the scene has had its lines, or has nowhere left to arrive: of what is left only a leaving is played
                 trace.event('task_skipped', character=scene_task['actor'].name, task=scene_task['task'].name,
                             why='the scene has nowhere left to arrive' if self.owner.spent else 'the scene has had its lines')
-                self.scene_integrated_task_plan_index += 1
-                continue
-            pending = len(self.scene_integrated_task_plan) - self.scene_integrated_task_plan_index
-            if scene_task.get('optional') and pending > self.scene_task_budget:
-                # an optional (RELEVANT) commitment, and the scene is already over budget
-                logger.info(f"optional commitment skipped ({pending} pending > budget {self.scene_task_budget}): "
-                            f"{scene_task['actor'].name} {scene_task['task'].name}")
-                trace.event('optional_skipped', character=scene_task['actor'].name, task_id=scene_task['task'].id)
                 self.scene_integrated_task_plan_index += 1
                 continue
             character = scene_task['actor']
@@ -2064,7 +1851,7 @@ On #unknown: a character knows what it has lived (see what has happened lately) 
                 self.scene_integrated_task_plan_index += 1
                 continue
             owner = scene_owner.owner_of(self)
-            if (owner is not None and ablation.enabled('owner_beats') and not getattr(scene_task['task'], 'leaves', False)
+            if (owner is not None and not getattr(scene_task['task'], 'leaves', False)
                     and not owner.closed and owner.already_done(scene_task['task'])):
                 # what the beat was for has been got already, in the talk of an earlier one
                 trace.event('task_skipped', character=character.name, task=scene_task['task'].name, why='already played')
@@ -2074,20 +1861,13 @@ On #unknown: a character knows what it has lived (see what has happened lately) 
             task = scene_task['task']
             character.focus_goal = scene_task['goal']
             character.focus_goal.task_plan = [task]
-            # refresh task to ensure it is up to date with the latest information
-            # (not where the scene has an owner: the beats were arranged beside the sheet, and this
-            # look, which never saw the sheet, replaced the beat that carried the ending)
-            if not (scene_owner.owner_of(self) and ablation.enabled('owner_beats')):
-                task = character.refresh_task(task, self.scene_integrated_task_plan,
-                                              final_task=self.scene_integrated_task_plan_index == len(self.scene_integrated_task_plan)-1)
             #await character.request_task_choice([task]) #not needed, cog_cycle will do it
             character.focus_task = Stack()
             character.focus_task.push(task)
             if scene_owner.owner_of(self):
-                self.owner.now = task   # the beat being played, as refreshed
+                self.owner.now = task   # the beat being played
             trace.event('scene_task', character=character.name, task_id=task.id, task=task.name,
-                        planned_task_id=scene_task['task'].id, index=self.scene_integrated_task_plan_index,
-                        inserted=scene_task.get('inserted_at') is not None, optional=bool(scene_task.get('optional')))
+                        planned_task_id=scene_task['task'].id, index=self.scene_integrated_task_plan_index)
             self.scene_history.append(f'{character.name} {task.to_string()}') # should this be after cognitive cycle? But what if spontaneous subtasks are generated?
             #self.message_queue.put({'name':'', 'text':f''})
             await asyncio.sleep(0.2)
@@ -2167,17 +1947,9 @@ On #unknown: a character knows what it has lived (see what has happened lately) 
         self.message_queue.put({'name':'', 'text': f" ---- {shown}\n" if shown else ' ----\n'})
         await asyncio.sleep(0.1)
 
-        staleness = None
-        if hasattr(self, 'staleness_detector'):
-            try:
-                from dataclasses import asdict
-                staleness = asdict(self.staleness_detector.compute_staleness_metrics())
-            except Exception:
-                pass
         self.pass_scene()
         trace.event('scene_end', outcomes=outcomes, post_narrative=self.current_scene.get('post_narrative'),
-                    wrapup=self.current_scene.get('wrapup'),
-                    staleness=staleness)
+                    wrapup=self.current_scene.get('wrapup'))
         # plans write durations as numbers or as text ('20 minutes'); '>' on a string ended the narrative
         try:
             scene_duration = parse_duration(self.current_scene.get('duration', 0) or 0)
@@ -2227,28 +1999,10 @@ On #unknown: a character knows what it has lived (see what has happened lately) 
         scene_number = 0
         while scene_number < len(scenes):
             scene = scenes[scene_number]
-            world_state_start_scene = self.current_state
             while self.step is False and  self.run is False:
                 await asyncio.sleep(0.5)
             print(f'Running scene: {scene["scene_title"]}')
-            true_outcomes = await self.run_scene(scene, act, opens_act=scene_number == 0)
-
-            world_state_end_scene = self.current_state
-            if (hasattr(self, 'staleness_detector') and act_number == 2 and scene_number == 1
-                    and scene_number + 1 < len(scenes)): # allow one intervention in middle of act 2, if a scene follows
-                # Run staleness analysis
-                try:
-                    changes = self.identify_state_changes(world_state_start_scene, world_state_end_scene)
-                    staleness_analysis = await self.staleness_detector.analyze_staleness(changes, scenes[scene_number+1])
-                    intervention = None
-                    if staleness_analysis and self.staleness_detector.should_trigger_intervention(staleness_analysis):
-                        intervention = await self.inject_staleness_intervention(staleness_analysis)
-                    if intervention:
-                        scene = await self.replan_scene(scenes[scene_number+1], scene_number+1, act, act_number, intervention)
-                        scenes[scene_number+1] = scene
-                except Exception as e:
-                    traceback.print_exc()
-                    print(f"Staleness detection error: {e}")
+            await self.run_scene(scene, act, opens_act=scene_number == 0)
             scene_number += 1
             self.step = False
         # act_post_state stays as planned (it was replaced by the first True outcome label, which
@@ -2301,19 +2055,18 @@ On #unknown: a character knows what it has lived (see what has happened lately) 
         for character in cast(List[NarrativeCharacter], self.actors+self.extras):
             #self.message_queue.put({'name':character.name, 'text':f'---- introducing myself -----'})
             await character.introduce_myself(self.summarize_scenario(), self.summarize_map())
-        for round in range(1):
-            for character in cast(List[NarrativeCharacter], self.actors):
-                await character.negotiate_central_narrative(round, self.summarize_scenario(), self.summarize_map())
-                self.message_queue.put({'name':character.name, 'text':f'character_detail', 'data':character.get_explorer_state()})
         self.play_file = play_file
         if self.directed:   # the director writes tonight's question from the sketch
             self.standing_question = director.question(self, **self.sketch_for_director())
             if not self.standing_question:
                 self.message_queue.put({'name': self.name, 'text': '----- the director could not write a question; the play is played without a director -----'})
-        if self.standing_question:   # the characters' proposals are their own views of it, not merged into another
+        if self.standing_question:   # what each is after is asked of it alone, before every act (settle_pursuit)
             self.screenplay.set_question(f"{self.standing_question}\n#question {self.standing_question}")
             trace.event('central_question', question=self.standing_question, standing=True)
-        else:
+        else:   # without a director the characters propose the question, and it is merged
+            for character in cast(List[NarrativeCharacter], self.actors):
+                await character.negotiate_central_narrative(0, self.summarize_scenario(), self.summarize_map())
+                self.message_queue.put({'name':character.name, 'text':f'character_detail', 'data':character.get_explorer_state()})
             await self.merge_central_narratives()
         self.message_queue.put({'name':'Prologue', 'text':f'{self.central_narrative}\n'})
         # Settled before any character plans its acts, so that the plans are written knowing
@@ -2334,6 +2087,9 @@ On #unknown: a character knows what it has lived (see what has happened lately) 
             await asyncio.sleep(0.1)
         self.message_queue.put({'name':self.name, 'text':f'----- {play_file} character narratives created -----'})
         await asyncio.sleep(0.1)
+
+    ASKING = """At least one scene of the act turns on something one character asks of another, or sets out to do, that the other has a reason of its own to refuse: going along would cost the other something it is after. The set-up makes the asking come up, the two goals pull opposite ways, and the act can go on from a refusal as well as from consent. Whether they go on together, where nothing stands against it, is not such a matter.
+"""
 
     async def integrate_narratives(self, act_number, character_narrative_blocks, act_central_narrative, previous_act_post_state):
         """The playwright writes an act, from what each character is privately after and from all that is so.
@@ -2374,13 +2130,13 @@ Most critically, this act is written from where the play actually stands.
 {{$previous_act_post_state}}
 ##
 {{$facts}}
+{{$matters}}
 What has been played stays played: a thing handed over, found, told or admitted is not handed over, found, told or admitted again, and a secret that has come out is no longer a secret. The act goes on from there.
 
 An act is a JSON object containing a sequence of scenes (think of a play).
 Keep the number of scenes to the least that the directives above allow.
 Do not settle, merge, soften or bring into the open what the characters are privately after. Where two of them pull against each other, put them where both cannot have their way, and leave it to them. Nothing requires them to agree, or to confide.
-At least one scene of the act turns on something one character asks of another, or sets out to do, that the other has a reason of its own to refuse: going along would cost the other something it is after. The set-up makes the asking come up, the two goals pull opposite ways, and the act can go on from a refusal as well as from consent. Whether they go on together, where nothing stands against it, is not such a matter.
-A character's goal in a scene comes from its own pursuit as it bears on that scene, so the goals of two characters are seldom the same goal. It holds nothing the character does not know.
+{{$asking}}A character's goal in a scene comes from its own pursuit as it bears on that scene, so the goals of two characters are seldom the same goal. It holds nothing the character does not know.
 Every character is shown the title, the set-up and what a scene is to settle, so these say only what all of them could see or know: never what one of them is privately after or keeps back.
 The act goes on from how the previous act left things.
 {{$scene_rules}}
@@ -2407,10 +2163,10 @@ Return exactly one JSON object with these keys:
 
 - "act_number" (int: {{$act_number}})  
 - "act_title"   (string)  
-- "act_description" (string, short description of the act, focusing on it's dramatic tension and how it fits into the overall narrative arc)
+- "act_description" (string, short description of the act, what these people do in it, as anyone watching could tell it)
 - "act_goals" {"primary": "primary goal", "secondary": "secondary goal"}
 - "act_pre_state": (string, description of the situation / goals / tensions before the act starts. Must be concrete and specific. e.g., 'I am pregnant', not 'there is a secret.')
-- "act_post_state": (string, what the act is to settle, never how it is settled: one or two matters open as the act begins, written as 'Whether ...' or 'What ...', which its scenes bring to a head. Give no answer; the acts after it are written from how it fell)
+- "act_post_state": (string, what the act is to settle, never how it is settled: one or two matters open as the act begins, written as 'Whether ...' or 'What ...', which its scenes put. Give no answer; the acts after it are written from how it fell)
 - "tension_points": [
     {"characters": ["<Name>", ...], "issue": (string, concise description of the issue), "resolution_requirement": (string, "partial" / "complete")}
     ...
@@ -2442,34 +2198,30 @@ End your response with </end>
         central_dramatic_question = self.central_narrative
         act_directives = ""
         if kind == 'opening':
-            act_directives = f""" 
+            act_directives = f"""
 In writing this act:
     1. This act should be short and to the point. Your target is 3 scenes maximum.
     2. Scene times run forward from the current time.
-    2. Sequence scenes to introduce characters and create unresolved tension.
-    3. Establish the central dramatic question clearly: {central_dramatic_question}
-    4. Act post-state names what the act is to settle, never how: what these people must find out about each other, or agree on or refuse, before they can go on.
-    5. The final scene's post-narrative is the matter of what each does about what they face: whether together or not, and on whose terms.
+    3. Let us meet these people in what they do, and prepare what the later acts need: show the traces and the silences of the matters not yet open, and settle only small ones.
+    4. The play's question is this, and the opening act does not put it: {central_dramatic_question}
+    5. Act post-state names what the act is to settle, never how, and it is small: what these people find out about each other, or agree on or refuse, before they can go on.
     6. The act's matters are concrete (a thing known, agreed, refused, taken or left), not moods; settled either way, things stand differently than at the act pre-state.
  """
         elif kind == 'middle':
-            act_directives = f""" 
+            act_directives = f"""
 In writing this act:
-    1. Each scene must advance the central dramatic question: {central_dramatic_question}. Your target is 4 scenes maximum.
-    2. Midpoint scene should fundamentally and dramatically complicate the question (make it harder to answer or change its nature).
-    3. Minimize lateral exploration - every scene should move closer to OR further from resolution.
-    4. Where what two characters are after meets over one thing or one answer, that is one scene.
-    5. Avoid pointless repetition of scene intentions, but allow characters to develop their characters.
-    6. Sequence scenes for continuously building tension, perhaps with minor temporary relief, E.G., create response opportunities (e.g., Character A's revelation triggers Character B's confrontation)
-    7. Ensure each scene raises stakes higher than the previous scene - avoid cycling back to earlier tension levels.
-    9. Act post-state names what the act is to settle, never how: which obstacle is met or not, what is found out or stays hidden, what they are driven to consider.
-    10. Each scene's matter is harder than the one before it: a new problem or a thing newly at stake, not the same matter put again.
+    1. The play's question is: {central_dramatic_question}. Your target is 4 scenes maximum.
+    2. Put what is due in this act, each in one scene. What is open may be gone into; what is not yet open shows only as a trace or a silence.
+    3. Where what two characters are after meets over one thing or one answer, that is one scene.
+    4. Each scene's matter is a new problem or a thing newly at stake, not the same matter put again.
+    5. Scenes that press are parted by one that does not.
+    6. Act post-state names what the act is to settle, never how: which obstacle is met or not, what is found out or stays hidden, what they are driven to consider.
 """
         elif kind == 'resolving':
             act_directives = f""" 
 In writing this act:
     1. Directly answer the central dramatic question: {central_dramatic_question}. The answer is not yours to choose: it is what the characters do when the act's matters are put to them, so write the scenes to bring the question to a head, and no further.
-    2. No scene should avoid engaging with the question's resolution you have chosen. Your target is 3 scenes maximum.
+    2. No scene should avoid engaging with the question. Your target is 3 scenes maximum.
     3. Where what two characters are after meets over one thing or one answer, that is one scene.
     4. Sequence scenes for maximum tension (alternate tension/relief beats)
     5. Create response opportunities (e.g., Character A's revelation triggers Character B's confrontation)
@@ -2499,6 +2251,7 @@ In writing this act:
                                  "act_central_narrative": act_central_narrative, 
                                  "central_dramatic_question": self.central_narrative,
                                  "act_directives": act_directives,
+                                 "matters": self.screenplay.matters_note(pasts=False), "asking": self.ASKING if kind in ('middle', 'resolving') else '',
                                  "location_field": stage.LOCATION_FIELD, "scene_rules": stage.SCENE_RULES,
                                  "places": stage.ground(self),
                                  "previous_act_post_state": previous_act_post_state or 'This is the first act: nothing has been played yet.',
@@ -2870,10 +2623,9 @@ End your response with: </end>"""
                         "Settle nothing for them that they have not settled themselves; it may end with part of it still not found. Nobody sums it up." + so_far)
             return (f"The play stands on this question tonight: {frame['standing']} "
                     "What is so behind it is there to be found; what these people do about it is theirs. "
-                    "Each act should bring them nearer to what is so by their own doing (a place gone to, a thing found, a person met), or make it harder to walk past. "
+                    "They come to it by their own doing (a place gone to, a thing found, a person met). "
                     "Plan no scene that answers the question for anyone, and no ending that has a person choose what to do about it: a scene may bring someone to a choice and stop there."
                     + so_far
-                    + ("\nThe last act went by without coming nearer to what is so: this one should not." if getattr(self.screenplay, 'walked_past', 0) else '')
                     + (f"\n{self.screenplay.clue_note(now=lambda c: survival.whereabouts_of(self, c['thing']))}" if self.screenplay.clues else '')
                     + (f"\n{self.screenplay.thread_note()}" if self.screenplay.threads else '')
                     + (f"\nWhere the play's things are now, and what its written things say (the characters know that only once read or told):\n{things}"
@@ -3040,67 +2792,6 @@ End your response with: </end>""")]
                                  'shown_by': shown_by[:200], 'kind': kind})
         return outcomes
 
-    async def check_decision_required(self, act, scene):
-        """Whether the scene about to be played turns on a choice one of its characters makes:
-        [] or [{'character', 'decision', 'choices'}], one at most.
-        It used to be asked of nearly every scene (18 decisions in a play of 12 scenes) with
-        no word on what the scene was for, and offered choices that walked out of it: a scene
-        planned as 'survive the charge without abandoning Joe' got 'run away to save herself',
-        and a closing act planned as 'ask nothing about the ribbon' got 'demand she reveal all
-        hidden resources'. A choice now is a way of playing the character's planned goal, and
-        the closing act, which holds no new conflict, is not asked."""
-        if self.screenplay.act and self.screenplay.act.kind == 'closing':
-            return []
-        prompt = [UserMessage(content="""You are directing an improvised play. A scene is about to be played. Say whether it turns on a choice.
-
-<act>
-{{$act_focus}}
-</act>
-
-<scene>
-Title: {{$title}}
-Set-up: {{$setup}}
-Where it is heading: {{$ending}}
-What each character is after in it:
-{{$goals}}
-</scene>
-
-<choices_already_made_in_this_play>
-{{$earlier}}
-</choices_already_made_in_this_play>
-
-- A play in which every scene turns on a choice, or the choices are always the same person's, is flat. A character who has already made a choice in this act is not given another in it.
-- Most scenes turn on no choice: what happens in them follows from what each character is after. For those, answer with an empty list.
-- A scene turns on a choice only when where it is heading depends on one character choosing, during the scene, between real alternatives: to tell or to withhold, to stay or to go, to accept or to refuse.
-- One decision at most, for one character.
-- Give two or three choices. Each is a way that character could go after what it is after in this scene, said in a few plain words as something it does or says. No choice gives up the scene, drops what the character is after, or abandons the other person; none is 'wait' or 'decide later'.
-
-Answer in JSON only:
-{"decisions": [{"character": "<name>", "decision": "<what has to be chosen>", "choices": ["<choice>", "<choice>"]}]}
-End your response with: </end>""")]
-        goals = '\n'.join(f"- {name}: {(entry or {}).get('goal', '')}" for name, entry in (scene.get('characters') or {}).items() if isinstance(entry, dict))
-        earlier = '\n'.join(f"- Act {a.number}{' (this act)' if a is self.screenplay.act else ''}, '{c['scene']}': {c['character']} had to choose {c['decision']}, and chose: {c['choice']}"
-                            for a in self.screenplay.acts for c in a.choices)
-        reply = self.llm.ask({'earlier': earlier or 'none yet', 'act_focus': (self.act_frame or {}).get('focus') or self.act_central_narrative or 'not given',
-                              'title': scene.get('scene_title', ''), 'setup': scene.get('pre_narrative', '') or 'none given',
-                              'ending': scene.get('post_narrative', '') or 'not said', 'goals': goals or 'none given'},
-                             prompt, tag='check_decision_required', temp=0.2, stops=['</end>'], max_tokens=220)
-        found = json_reply.parse(reply) if reply else None
-        decisions = []
-        for entry in (found.get('decisions') or []) if isinstance(found, dict) else []:
-            choices = [str(c).strip() for c in (entry.get('choices') or []) if str(c).strip()] if isinstance(entry, dict) else []
-            if len(choices) >= 2 and str(entry.get('character') or '').strip() and str(entry.get('decision') or '').strip():
-                decisions.append({'character': str(entry['character']).strip(), 'decision': str(entry['decision']).strip(), 'choices': choices[:3]})
-        return decisions[:1]
-
-    def staying_tasks_left(self):
-        """How many of the scene's planned tasks are still to be played here: those after the one
-        being played that do not themselves take anyone out of the scene (Task.leaves)."""
-        if (scene_owner.owner_of(self) and self.owner.over) or (scene_owner.budget_of(self) and self.owner.winding):
-            return 0   # the scene has arrived, or has had its lines: nothing more need be played here
-        plan = self.scene_integrated_task_plan or []
-        return len([e for e in plan[self.scene_integrated_task_plan_index + 1:] if not getattr(e['task'], 'leaves', False)])
-
     def told_briefly(self, account):
         """An act's record (its scene wrap-ups) as two or three sentences for the audience."""
         prompt = [UserMessage(content="""Here is the record of what happened in the last act of a play:
@@ -3155,7 +2846,6 @@ It is NOT your job to decide now how that conflict will be resolved. That will e
 **Setting:** {{$setting}}
 **What each character wants, most pressing first (from the play as written):**
 {{$drives}}
-{{$left_out}}
 ## Integration Task
 Create a unified central dramatic question that:
 1. **Synthesizes character interests** - Incorporates core elements from multiple proposals. The question is larger than staying alive: it gives a place to what each character most wants (a mystery to solve, a person to win or to keep at a distance, something hidden). Survival is the pressure on the question, not the question.
@@ -3188,47 +2878,14 @@ What unified central dramatic question emerges from these proposals?
         drives = '\n'.join(f"{c.name}: " + ' / '.join(d.text.strip() for d in c.drives) for c in self.actors if getattr(c, 'drives', None))
         bindings = {"character_central_narratives": '\n'.join([f'{character.name}: {character.current_proposal.to_string() if character.current_proposal else ""}' for character in cast(List[NarrativeCharacter], self.actors)]),
                     "character_names_and_brief_descriptions": '\n'.join([f'{character.name}: {character.character}' for character in cast(List[NarrativeCharacter], self.actors)]),
-                    "setting": self.current_state, "drives": drives or 'not given', "left_out": ''}
-        strip = lambda reply: re.sub(r'^\s*#(question|stakes|tension|success|failure|role)\b.*$', '', reply or '', flags=re.M).strip()
+                    "setting": self.current_state, "drives": drives or 'not given'}
         response = self.llm.ask(bindings, prompt, max_tokens=480, stops=['</end>'], tag='merge_central_narratives')
-        left_out = self.drives_left_out(strip(response), drives) if response and drives else []
-        if left_out:
-            # the play as written gave these people wants that the question has no place for
-            # (lost: a mystery and a romance planned as berries, boar, wolf): written once more
-            bindings['left_out'] = ("**A first draft of the question left these out; this one gives each a place:**\n"
-                                    + '\n'.join(f"- {who}: {want}" for who, want in left_out) + '\n')
-            again = self.llm.ask(bindings, prompt, max_tokens=480, stops=['</end>'], tag='merge_central_narratives')
-            trace.event('plan_drives', left_out=[f'{who}: {want}' for who, want in left_out], rewritten=bool(again),
-                        before=response[:600], after=(again or '')[:600])
-            response = again or response
         if response:
             # the paragraph for the planning prompts and the audience; its elements, taken from
             # the tagged lines, for each actor's notes (Screenplay.story_for)
             self.screenplay.set_question(response)
             trace.event('central_question', **{k: v for k, v in self.screenplay.question.items() if k != 'text'})
         return self.central_narrative
-
-    def drives_left_out(self, question, drives):
-        """Which of the cast's wants (from the play file) the central question gives no place to:
-        [(name, want)]. [] when all have one, or when the check cannot be read."""
-        reply = self.llm.ask({'question': question, 'drives': drives}, [UserMessage(content="""A play's central dramatic question has been written. Below it is what each character wants, as the play's author wrote it.
-
-<question>
-{{$question}}
-</question>
-
-<wants>
-{{$drives}}
-</wants>
-
-For each want, decide whether the question and its stakes, roles and tensions give it a place: could a scene that pursues this want be part of answering the question? A want for water, food, rest or safety from danger has a place in any play about survival. A want to solve a mystery, to find love or belonging, or for adventure has a place only if the question or its tensions speak of it.
-
-Answer in JSON only, listing the wants that have NO place (an empty list if every want has one):
-{"left_out": [{"name": "<character>", "want": "<the want, in a few of its own words>"}]}
-End your response with: </end>""")], tag='plan_serves_drives', temp=0.1, stops=['</end>'], max_tokens=200)
-        found = json_reply.parse(reply) if reply else None
-        names = {c.name for c in self.actors}
-        return [(e['name'], e['want']) for e in json_reply.items(found, 'left_out', fields=('name', 'want')) if e['name'] in names]
 
     async def request_act_choice(self, act_data):
         """Request an act choice from the UI - following request_goal_choice pattern"""
@@ -3281,31 +2938,6 @@ End your response with: </end>""")], tag='plan_serves_drives', temp=0.1, stops=[
         # If we get here, either timed out or had an error - return original
         return act_data
 
-    def validate_narrative_json(self, json_data: Dict[str, Any], require_scenes=True) -> tuple[bool, str]:
-        """
-        Validates the narrative JSON structure and returns (is_valid, error_message)
-        """
-        # Check top-level structure
-        if not isinstance(json_data, dict):
-            return False, "Root must be a JSON object"
-    
-        if "title" not in json_data or not isinstance(json_data["title"], str):
-            return False, "Missing or invalid 'title' field"
-        
-        if "acts" not in json_data or not isinstance(json_data["acts"], list):
-            return False, "Missing or invalid 'acts' array"
-        
-        # Validate each act
-        for n, act in enumerate(json_data["acts"]):
-            if not isinstance(act, dict):
-                return False, f"Act {n} must be a JSON object"
-            else:
-                valid, json_data["acts"][n] = self.validate_narrative_act(act, require_scenes=require_scenes)
-                if not valid:
-                    return False, f"Act {n} is invalid: {json_data['acts'][n]}"
-                
-        return True, "Valid narrative structure"
- 
     def validate_narrative_act(self, act: Dict[str, Any], require_scenes=True) -> tuple[bool, str]:       # Validate each act
         if not isinstance(act, dict):
             return False, "Act must be a JSON object"
@@ -3475,13 +3107,14 @@ End your response with: </end>""")], tag='plan_serves_drives', temp=0.1, stops=[
 ## Current Situation
 {{$current_situation}}
 {{$facts}}
+{{$matters}}
 ## Task
 Generate an act-specific central narrative that:
-1. **Focuses the overall question** - Narrows the play-level dramatic question to what THIS act must resolve
-2. **Escalates from previous acts** - Raises stakes/tension from where the story currently stands  
+1. **Focuses the overall question** - Narrows the play-level dramatic question to the part of it THIS act puts
+2. **Goes on from the acts before** - from where the story now stands
 3. **Creates scene-plannable conflict** - Gives characters specific dramatic targets for individual scenes
 4. **Maintains character agency** - Respects what each character is after, and does not decide whether they get it
-5. **Forces binary resolution** - This act must clearly succeed or fail at its specific focus
+5. **Puts what is due** - the matters due in this act are put to these people, as open matters; those not yet open are only prepared
 
 ## Act-Specific Guidelines
 {{$act_specific_guidelines}}
@@ -3489,13 +3122,13 @@ Generate an act-specific central narrative that:
 ## Output Format
 A paragraph or two including the following elements:
 1. Central Focus: [One terse (10-12 words) sentence stating what specific aspect of the overall question this act addresses]
-2. Stakes: [What happens if this act's focus succeeds vs. fails - immediate consequences (8-10 words)]
+2. Stakes: [What these people stand to gain or lose here, as all of them could see it (8-10 words)]
 3. Act-Specific Character Roles: [for each character]
-    - {character_name}: [How their overall role manifests specifically in this act - (5-6 words each) who drives decisions, who creates obstacles, etc.]
+    - {character_name}: [How their overall role manifests specifically in this act - (5-6 words each) what they bring to it]
 4. Required Scene Types: [for each scene type]
     - {scene_type_name}: [a confrontation, a forced choice, a shared job, a lull after pressure, a confession, play: not every scene presses] plus short description of scene focus (4-5 words)
-5. Success Scenario: [What this act accomplishing its focus looks like, in terms of setting up the next act (5-6 words)]
-6. Failure Scenario: [What this act failing at its focus looks like, in terms of setting up the next act (5-6 words)]
+5. What it puts: [each matter due in this act, as an open matter: 'whether ...' or 'what ...']
+6. What it prepares: [for each matter not yet open, the trace or the silence of it that shows here; none of them is explained]
 7. Change: [for each character] What the act puts to the test in this person, not in the plot: what they hold to as it opens (a belief about themselves or the other, a guard they keep up, a habit of their nature), what the act presses them to give up or to risk, and what giving it up would cost them. Whether they give it up is not decided here: they may hold to it, and be the harder for it. It goes on from where the acts already played left them, and would be seen in something told that exposes them, a position given up or defended, a way out let go or taken. Never a feeling or a trust merely declared, and never a physical act this world has no action for. (20-25 words each)
 
 Your response should be consistent with the play-level central narrative and the previous acts.
@@ -3515,11 +3148,10 @@ After the framework, repeat four of its elements on lines of their own, exactly 
 
         # by what the act is for, not by its number: a play may plan two acts or five
         act_guidance = {
-            'opening': "ESTABLISH foundation - Introduce core conflict, put what each is after in the other's way, set central stakes",
-            'middle': "COMPLICATE dynamics - Deepen tension, raise external stakes, force difficult choices",
-            'resolving': "RESOLVE or collapse - Final confrontation, decisive action, ultimate success or failure",
-            'closing': "REFLECT aftermath - This is the closing act, after the question has been settled. Show consequences, "
-                       "character transformation, new equilibrium. No new conflict; nothing here succeeds or fails. " + self.episode_note(closing=True),
+            'opening': "MEET - the people, the place and what each is like with the others; plant what is to come. Only small matters are settled.",
+            'middle': "DEEPEN - what is open presses on them harder; what is due in this act is put to them.",
+            'resolving': "PUT the question - what has been kept for last is put to them, and it falls as they make it fall.",
+            'closing': "AFTER - the question has been put and has fallen. How they stand now. No new conflict." + (' ' + self.episode_note(closing=True) if self.episode_note(closing=True) else ''),
         }
         character_act_plans = []
         for character in cast(List[NarrativeCharacter], self.actors):
@@ -3532,6 +3164,7 @@ After the framework, repeat four of its elements on lines of their own, exactly 
                                  "actor_narratives": '\n'.join([f'{character.name}: \n{character.narrative.get_summary()}\n' for character in cast(List[NarrativeCharacter], self.actors)]), 
                                  "act_specific_guidelines": act_guidance[self.screenplay.kind(act_number)],
                                  "current_situation": self.current_state,
+                                 "matters": self.screenplay.matters_note(),
                                  # each person's own past is here: a change in a person has somewhere to come from
                                  "facts": f"\n## What lies behind the play\n{self.screenplay.facts_note(pasts=True)}\n" if self.screenplay.facts_note(pasts=True) else ''},
                                  prompt, max_tokens=600, stops=['</end>'], tag='act_central_narrative')
@@ -3673,77 +3306,6 @@ After the framework, repeat four of its elements on lines of their own, exactly 
         self.scene_integrated_task_plan.sort(key=lambda e: bool(getattr(e['task'], 'leaves', False)))
         return self.scene_integrated_task_plan
     
-    def format_scene_integrated_task_plan(self):
-        """Format the scene integrated task plan"""
-        formatted_task_plan = []
-        for scene_task in self.scene_integrated_task_plan:
-            formatted_task_plan.append(f' - Task: {scene_task["actor"].name} {scene_task["goal"].name+': '+scene_task["goal"].description}\n\t {scene_task["task"].to_string()}')
-        return '\n'.join(formatted_task_plan)
-    
-
-    SIGNIFICANCE = """Someone in a scene of an improvised play has just said they will do something. Decide whether the play gives it a beat: one thing the character sets out to do now, in this scene, that can be seen done.
-
-<the_scene>
-{{$current_scene}}
-</the_scene>
-
-<the_beats_planned>
-{{$scene_integrated_task_plan}}
-</the_beats_planned>
-
-<what_has_happened_in_the_scene>
-{{$scene_history}}
-</what_has_happened_in_the_scene>
-
-<the_talk>
-{{$transcript}}
-</the_talk>
-
-<the_commitment>
-{{$name}}, talking with {{$target_name}}: {{$commitment_task}}
-</the_commitment>
-
-Answer with the first of these that fits:
-1. NOISE: not a real commitment to act now (a hypothetical, an opinion, a plan already settled said again, chatter), or nothing to do with this scene.
-2. REDUNDANT: a planned beat already does it, or it has already been done.
-3. STANDING: there is nothing to set out on now. It is only something to keep up or to hold back from for as long as it lasts (stay here, wait, keep watch, keep hold of a thing, keep to someone's side, say no more of it), or something for later or for if a thing happens (tomorrow, after they have eaten, if it comes closer). However much it matters, it is kept as a promise and is not a beat. Something they set out on now (a walk, a search, a meal, a rest, a telling) is not this, however long it takes and whoever goes along.
-4. CRUCIAL: the scene cannot reach where it is heading without it.
-5. SIGNIFICANT: it changes what happens between the characters, or moves the play's question.
-6. RELEVANT: anything else that fits the scene, such as a small errand or chore, to be played if there is room.
-Respond with the one word.
-End your response with </end>
-"""
-
-    def evaluate_commitment_significance(self, character:Character, other_character:Character, commitment_task:Task):
-        """How much a commitment made in a dialog matters to the scene (place_commitment). (The
-        prompt was 13k characters for a one-word answer, the scene given as its whole JSON; the
-        levels overlapped, RELEVANT and SIGNIFICANT both 'relevant and unique', and CRUCIAL was in
-        one of its two lists: fetching water came back SIGNIFICANT. And a promise to keep or to hold
-        back from, 'stay put tonight', came back SIGNIFICANT and was made a beat that nobody could
-        play: STANDING is what matters and is not a beat.)"""
-        scene = self.current_scene or {}
-        scene_text = '\n'.join(x for x in (scene.get('scene_title', ''), f"Set-up: {scene.get('pre_narrative', '')}" if scene.get('pre_narrative') else '',
-                                           f"What it is to settle: {scene.get('post_narrative', '')}" if scene.get('post_narrative') else '') if x) or 'no scene'
-        response = self.llm.ask({"name": character.name,
-                               "target_name": other_character.name,
-                               "commitment_task": commitment_task.to_string(),
-                               "current_scene": scene_text,
-                               "scene_integrated_task_plan": self.format_scene_integrated_task_plan() if self.scene_integrated_task_plan else "none",
-                               "scene_history": '\n'.join(self.scene_events[-12:]) or 'nothing yet',
-                               "transcript": character.actor_models.get_actor_model(other_character.name, create_if_missing=True).dialog.get_transcript(8)},
-                                [UserMessage(content=self.SIGNIFICANCE)], max_tokens=100, stops=['</end>'], tag='evaluate_commitment_significance')
-        return self.parse_significance(response)
-
-    SIGNIFICANCE_LEVELS = ('NOISE', 'REDUNDANT', 'STANDING', 'RELEVANT', 'SIGNIFICANT', 'CRUCIAL')
-
-    @staticmethod
-    def parse_significance(response):
-        """First word of the reply as a significance level, else NOISE. (Substring tests read
-        'insignificant' as SIGNIFICANT, 'irrelevant' as RELEVANT, any chatty 'crucial' as CRUCIAL.)"""
-        words = re.findall(r'[A-Za-z]+', response or '')
-        level = words[0].upper() if words else ''
-        return level if level in Context.SIGNIFICANCE_LEVELS else 'NOISE'
-
     def add_event(self, text, doer=None, witnesses=None, also=(), lasting=None):
         """Record a concrete physical event (see recent_events), with who saw it.
         lasting: for a deed with a passing part, what of it is kept once the scene is over ('' =
@@ -3969,61 +3531,6 @@ End your response with </end>
     def recent_events_text(self, n=6):
         return '\n'.join(list(self.recent_events)[-n:]) or 'Nothing yet.'
 
-    def place_commitment(self, character, task, significance, goal=None):
-        """Put a commitment from a dialog into the running scene's task plan. Returns True if
-        placed. A scene may grow, but not without end: the whole plan (tasks done and to come)
-        is held to a multiple of the length it started with:
-          CRUCIAL      up to 2x
-          SIGNIFICANT  up to 1.5x
-          RELEVANT     up to 1.25x, as an optional entry that run_scene skips if the scene is
-                       over budget by the time it comes up
-          REDUNDANT / NOISE  dropped
-          STANDING     no beat: a promise to keep up, to hold back from or for later is nothing to
-                       play now (those who made and heard it keep it as what is owed between them)
-        A beat made here is the deed that was promised, with a few lines to get to it and no
-        talk of its own (task.from_talk; Character.natural_dialog_end): 'search the back room',
-        played as any beat, opened fourteen lines before anyone went.
-        (The cap used to count only the tasks still to run, so a scene that kept completing
-        tasks kept accepting new ones: a 3-beat scene ran 18 tasks.)
-        Several commitments from one dialog run in the order given (each was inserted at
-        index+1, so they ran in reverse). Every drop is logged."""
-        plan = self.scene_integrated_task_plan
-        goal = goal or character.focus_goal
-        why = None
-        if plan is None or not self.current_scene:
-            why = 'no running scene'
-        elif goal is None:
-            why = 'no goal to attach it to'
-        elif significance in ('NOISE', 'REDUNDANT', 'STANDING'):
-            why = significance
-        if why is None:
-            budget = max(1, self.scene_task_budget or len(plan))
-            limit = {'CRUCIAL': 2.0, 'SIGNIFICANT': 1.5, 'RELEVANT': 1.25}[significance] * budget
-            if len(plan) >= limit:
-                why = f'{significance} but the scene already has {len(plan)} tasks (limit {limit:g})'
-        if why:
-            logger.info(f'commitment dropped ({why}): {character.name} {task.name}')
-            trace.event('commitment', character=character.name, task_id=task.id, task=task.name,
-                        description=task.description, significance=significance, placed=False, reason=why)
-            print(f'{character.name} commitment dropped ({why}): {task.name}')
-            return False
-        index = self.scene_integrated_task_plan_index
-        pos = index + 1
-        while pos < len(plan) and plan[pos].get('inserted_at') == index:
-            pos += 1
-        task.from_talk, task.talk_turns = True, 0
-        entry = {'actor': character, 'goal': goal, 'task': task, 'inserted_at': index}
-        if significance == 'RELEVANT':
-            entry['optional'] = True
-        plan.insert(pos, entry)
-        label = 'optional ' if entry.get('optional') else ''
-        print(f'{character.name} new {label}committed task ({significance}): {task.name}')
-        logger.info(f'commitment placed ({significance}{", optional" if label else ""}): {character.name} {task.name}')
-        trace.event('commitment', character=character.name, task_id=task.id, task=task.name,
-                    description=task.description, significance=significance, placed=True,
-                    optional=bool(entry.get('optional')), position=pos)
-        return True
-
     def repair_xml(self, response, error):
         """Repair XML if it is invalid"""
         
@@ -4099,152 +3606,5 @@ Respond with the repaired XML string. Make sure the string is well-formed XML th
             return None
         
     
-
-    async def replan_scene(self, scene, scene_number, act, act_number, intervention):
-        """Rewrite the act with the latest shared information"""
-
-        system_prompt = """You are a seasoned writer rewriting scene {{$scene_number}} in act {{$act_number}}.
-This scene is about to be performed, an unexpected event has suddenly occurred, and you need to rewrite the scene to reflect this.
-
-#The previous plan for this scene is:
-
-{{$scene}}
-##
-
-#This scene was to occur in act {{$act_number}}:
-
-{{$act}}
-##
-
-#This act was part of a performance focusing on the following overall dramatic question:
-
-{{$central_narrative}}
-##
-
-#This new unexpected event has just occurred and should be central to the rewritten scene:
-
-{{$intervention}}
-##
-
-The scene should be rewritten to reflect this event.
-
-"""
-        mission = """ 
-#The actual scenes performed so far are:
-
-{{$previous_scenes}}
-##
-"""
-        suffix = """
-
-Pay special attention to the goals you have already attempted and their completion status in replanning your scene. 
-Do not repeat goals that have already been attempted and completed, unless you have a new reason to attempt them again or it is important for dramatic tension.
-
-Note that in the current situation any assumptions or preconditions on which your original act and plan were based may no longer be valid given the event that has occurred.
-However, the new scene should be consistent with the overall narrative arc of the performance, and represent an authentic response to the event that has occurred.
-
-The following act-specific guidelines supplement the general guidelines above. 
-These act-specific guidelines provide additional constraints in rewriting the scene about to be performed.
-Again, the current act number is {{$act_number}} and the scene number is {{$scene_number}}:
-
-** For act 1:
-    1. This act should be short and to the point..
-    2. Sequence scenes to introduce characters and create unresolved tension.
-    3. Establish the central dramatic question clearly: {{$central_narrative}}
-    4. Act post-state names what the act is to settle, never how: what these people must find out about each other, or agree on or refuse, before they can go on.
-    5. The final scene's post-narrative is the matter of what each does about what they face: whether together or not, and on whose terms.
-    6. The act's matters are concrete (a thing known, agreed, refused, taken or left), not moods; settled either way, things stand differently than at the act pre-state.
- 
-** For act 2 (midpoint act):
-    1. Each scene must advance the central dramatic question: {{$central_narrative}}
-    2. Midpoint should fundamentally complicate the question (make it harder to answer or change its nature).
-    3. Prevent lateral exploration - every scene should move closer to OR further from resolution..
-    5. Avoid pointless repetition of scene intentions, but allow characters to develop their characters.
-    6. Sequence scenes for continuously building tension, perhaps with minor temporary relief, E.G., create response opportunities (e.g., Character A's revelation triggers Character B's confrontation)
-    7. Ensure each scene raises stakes higher than the previous scene - avoid cycling back to earlier tension levels.
-    8. The midpoint scene's matter is one whose answer, either way, changes how the central question can be met.
-    9. Act post-state names what the act is to settle, never how: which obstacle is met or not, what is found out or stays hidden, what they are driven to consider.
-    10. Each scene's matter is harder than the one before it: a new problem or a thing newly at stake, not the same matter put again.
-
-** For act 3 (final act):
-    1. Directly answer the central dramatic question: {{$central_narrative}}
-    2. No scene should avoid engaging with the question's resolution.
-    3. Sequence scenes for maximum tension (eg, alternate elation/disappointment, tension/relief, etc. beats)
-    4. create response opportunities (e.g., Character A's revelation triggers Character B's confrontation)  
-    5. Act post-state is the central dramatic question itself, put as the matter this act settles. Do not state YES or NO or what the outcome is: that is what the act is played to find out.
-    6. The final scene's post-narrative is the matter whose settling answers the question, and it is concrete: whether they leave the forest together, not whether they find peace.
-    7. Every scene's matter bears on the central question: whichever way it falls, the question is nearer its answer.
-
-** For act 4 (coda):
-    1. Show the immediate aftermath and consequences of Act 3's resolution of: {{$central_narrative}}
-    2. Maximum two scenes - focus on essential closure only, avoid extended exploration.
-    3. Where what two characters are after meets over one thing or one answer, that is one scene.
-    4. First scene should show the immediate practical consequences of the resolution (what changes in their situation).
-    5. Second scene (if needed) should show the emotional/relational aftermath (how characters have transformed).
-    6. No new conflicts or dramatic questions - only reveal the implications of what was already resolved.
-    7. Act post-state names what is still to be settled between these people now that the question is answered: how they stand with each other, what each keeps or gives up.
-    8. The final scene's matter is small and closing: what each takes away from this, or leaves behind.
-    9. Avoid ambiguity about outcomes - the coda confirms and completes the resolution, not reopens questions.
-
-
-The scene continues from where the previous one ended; move it only if the event demands it.
-#Places
-{{$places}}
-##
-
-Respond with the updated scene, using the following format:
-
-```json
-updated scene
-```
-
-Scene format is as follows:
-{ "scene_number": int, // sequential within the play 
- "scene_title": string, // concise descriptor 
- {{$location_field}}
- "time": "2025-01-01T08:00:00", // the start time of the scene, in ISO 8601 format
- "characters": { "<Name>": { "goal": "<one line: what this character wants out of the scene. The want only: not the steps, the words or the memories used to get it, which are the actor's>" }, … }, 
- "action_order": [ "<Name>", … ], // each name occurrence is a 'beat' in the scene lead by the named character. list only characters present in the scene 'characters' list.
- "pre_narrative": "Short prose (≤20 words) describing the immediate setup & stakes for the actors.", 
- "post_narrative": "Short prose (≤20 words): what the scene is to settle, never how it is settled: one or two matters that are open between the characters as it begins, written as 'Whether ...' or 'What ...' ('Whether Mara lets them shelter at the hut, and on what terms'), so that either answer could be seen or heard on stage. Give neither answer: which way it falls, who gives way, who speaks or acts first, who stays and who goes are the actors' to play, and the scenes after it are fitted to how it fell. A matter is something they are at odds over or do not yet know, not a detail of how it might be done. Not how anyone feels; not what the weather, an animal or a danger does. Where the act's framework names a change in a person, the matter of one scene is the test of it: whether that person does what they would not have done as the act opened." 
- // OPTIONAL: 
- "task_budget": 4 (integer) – the total number of tasks (aka beats) for this scene. set this to the number of characters in the scene to avoid rambling or repetition, or to 1.67*len(characters) for scenes with complex goals or interactions.
- }
-
-
-"""
-
-        scene_number = scene.get('scene_number',0)
-        response = await self.context_ask(system_prompt=system_prompt, prefix=mission, suffix=suffix,
-                              addl_bindings={"name": self.name, "scene": json.dumps(scene, indent=1, default=datetime_handler), 
-                                    "scene_number": scene_number,
-                                    "act_number": act_number,
-                                    "location_field": stage.LOCATION_FIELD,
-                                    "places": stage.ground(self),
-                                    "act": json.dumps(act, indent=1, default=datetime_handler),
-                                    "intervention": intervention,
-                                    "act_central_narrative": self.act_central_narrative,
-                                    "central_narrative": self.central_narrative,
-                                    "previous_scenes": '\n'.join(filter(None, [self.screenplay.so_far(), ' '.join(self.act_scene_wrapups)]))},   # what happened, not what was planned
-                              max_tokens=800, tag='NarrativeCharacter.replan_scene')
-        try:
-            updated_scene = None
-            scene_id = scene.get('scene_number',0)
-            if not response:
-                return scene   # no rewrite: play the scene as planned (None here stopped the play)
-            response = response.replace("```json", "").replace("```", "").strip()
-            updated_scene = json.loads(response)
-        except Exception as e:
-            print(f'Error parsing updated scene: {e}')
-            logger.error(f'Error parsing updated act: {e}')
-            logger.error(traceback.format_exc())
-            updated_scene = self.repair_json(response, e)
-        if updated_scene:
-            print(f'{self.name} updates scene {scene_id}')
-        else:
-            print(f'{self.name} failed to update scene {scene_id}')
-            updated_scene = scene
-        self.current_scene = updated_scene
-        return updated_scene    
 
 ledger.install(Context)   # props, held_out, shared, poses, between, writings, readers: views of the stage's ledger

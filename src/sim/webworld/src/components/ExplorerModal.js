@@ -7,23 +7,6 @@ const TABS = [['core', 'Core State'], ['memory', 'Memory'], ['social', 'Social']
 
 const SIGNALS = { chance: '✓ Opportunity', eased: '✓ Eased', given_up: '✗ Given up', threat: '⚠ Threat' };
 
-function Decision({ decision }) {
-  if (typeof decision !== 'object') return <div className="decision-item">{decision}</div>;
-  return (
-    <div className="decision-item">
-      <div>{decision.decision}</div>
-      {decision.choices?.map((choice, i) => (
-        <div key={i} className={choice === decision.choice ? 'decision-taken' : 'decision-left'}>
-          {choice === decision.choice ? '★ ' : '• '}{choice}
-        </div>
-      ))}
-      {decision.choice && !decision.choices?.includes(decision.choice) && <div className="decision-taken">★ {decision.choice}</div>}
-      {decision.drive_denied && <div className="decision-left">At the cost of: {decision.drive_denied}</div>}
-      {decision.reason && <div className="decision-left">Reason: {decision.reason}</div>}
-    </div>
-  );
-}
-
 /** What a character is, wants and knows, as the engine last told it (Character.get_explorer_state). */
 function ExplorerModal({ character, tab, replay, onTab, onRefresh, onChat, onClose }) {
   const [chatInput, setChatInput] = useState('');
@@ -98,17 +81,6 @@ function ExplorerModal({ character, tab, replay, onTab, onRefresh, onChat, onClo
                   </div>
                 </div>
               ))}
-            </div>
-
-            <h4>Character Decisions</h4>
-            <div className="decisions-list">
-              {explorerState.decisions?.length > 0 ? (
-                explorerState.decisions.map((decision, i) => (
-                  <Decision key={i} decision={decision} />
-                ))
-              ) : (
-                <div className="no-decisions">No decisions made yet</div>
-              )}
             </div>
 
             <h4>Emotional Stance</h4>

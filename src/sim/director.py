@@ -123,13 +123,14 @@ BEHIND = """You are the director of an improvised play. The play stands on a que
 - A mark on a person: one at most, and only where one of the facts would have left on one of these people something still to be seen as the play begins (a scabbed knuckle, a stained cuff, a torn sleeve). It is what anyone looking at them sees, and they see it themselves; it does not explain, and how it came is known only to whoever knows the fact. It is a trace, not a hurt that hinders them. Do not also write it as a fact.
 {person_rule}
 - Then one thing from the own past of each of: {leads}. A single thing that happened to that person, or that they did, before the play and apart from all this: plain and particular (what, where, with whom), somewhere else in their life. It gives a reason for something their description says of them and contradicts nothing in it. Write none for a person whose description says they do not remember their past.
+- When each is put. The play has {acts} acts and a short closing one. Each fact, and each person's own past, gets two act numbers. From: the first act in which a scene may be about it. Before that it may show as a trace or a silence, and no scene turns on it. By: the act in which it is put squarely to the people it concerns, so that it falls one way or the other: found out or missed, told or refused for good. Spread them: what is put in act 1 is only what the later acts need, at least one falls before the last act, and the one that weighs most falls last. These say when a thing is put, never which way it falls or who brings it out.
 - Nothing here says what anyone will do in the play, or how it comes out.
 
 Respond with these lines only, one sentence each:
-#fact <one plain sentence> | known to: <names, or nobody>   (three or four lines)
+#fact <one plain sentence> | known to: <names, or nobody> | from act <1 to {acts}> | by act <1 to {acts}>   (three or four lines)
 #clue <the thing, by a name of two to four plain words with no comma> | <exact name of a place listed> | <what finding it makes someone wonder> | <if it is the written one: its words, in one or two plain sentences; else leave empty> | <loose if it can be picked up and carried; fixed if it is a mark or a part of the place> | <how it is, as someone standing there sees it, where that is what makes it a trace: three to eight words (struck through in heavy pen; one corner torn off); else leave empty>   (two or three lines)
 #mark <exact name of one of the people> | <the mark as anyone looking at them sees it, three to eight words> | <what seeing it makes someone wonder>   (one line, or none)
-{person_format}#past <name> | <one plain sentence>   (one line for each of: {leads}; none where the description rules it out)
+{person_format}#past <name> | <one plain sentence> | from act <1 to {acts}> | by act <1 to {acts}>   (one line for each of: {leads}; none where the description rules it out)
 </end>"""
 
 PERSON_BEHIND = ("- A person who knows a part: the one named in what is so tonight, if it names one. Say who they are in one sentence as a description of a person (age, manner, what they do here), "
@@ -152,11 +153,15 @@ READ = """You are the director of an improvised play. The play stands on a quest
 {known}
 </known_before_this_act>
 
-Say what, of what is so, the people at the centre of the play have now come to, by what was done, found or said on the stage in this act or before it. Only what the account of the act shows them seeing, finding, reading or being told; nothing they could only have guessed. Say it as they would know it, which may be less than the fact. Then say whether this act brought them nearer to what is so, or went by without it.
+Say what, of what is so, the people at the centre of the play have now come to, by what was done, found or said on the stage in this act or before it. Only what the account of the act shows them seeing, finding, reading or being told; nothing they could only have guessed. Say it as they would know it, which may be less than the fact.
+
+These matters were still open as the act began:
+{matters}
+Say which of them fell in it: what is so was found out by someone at the centre of the play, or a chance at it was plainly passed up for good; a person's own past was told, or refused for good to someone who asked after it. A trace noticed, a hint, or a question turned aside for now has not made a matter fall.
 
 Respond with these lines only:
 #knows <name> | <what this person has now come to, one sentence; or nothing yet>   (one line for each of: {leads})
-#nearer <yes or no>
+#fallen <the matter's number> | <how it fell, one sentence>   (one line for each that fell; none if none did)
 </end>"""
 
 
@@ -283,10 +288,10 @@ def settle(context, setting, people, places, leads):
         same = [int(m) for m in re.findall(r'^\s*#same\s+(\d+)', reply, re.M)]
     chosen = pick(candidates, same, rng)
     person = bool(chosen['person']) and with_person
-    reply = _ask(context.llm, BEHIND.format(**base, leads=leads,
+    reply = _ask(context.llm, BEHIND.format(**base, leads=leads, acts=context.screenplay.act_count,
                                             answer=f"{chosen['so']} It can be found by: {chosen['found']}." + (f" A person who knows a part: {chosen['person']}." if person else ''),
                                             person_rule=PERSON_BEHIND if person else '- No person other than those at the centre of the play knows any of it.',
-                                            person_format=PERSON_FORMAT if person else ''), 'director.behind', 900)
+                                            person_format=PERSON_FORMAT if person else ''), 'director.behind', 1000)
     trace.event('director', seed=seed, candidates=[{'by': c['by'], 'short': c['short'] or c['so']} for c in candidates], dropped=same,
                 chosen=chosen, behind=reply)
     if '#fact' not in reply:
@@ -297,22 +302,28 @@ def settle(context, setting, people, places, leads):
 
 
 def read(context, act_text, leads):
-    """After an act: what of what is so each leading person has now come to, and whether the act
-    came nearer to it. Kept on the screenplay (known, walked_past); {} when it could not be read."""
+    """After an act: what of what is so each leading person has now come to, and which
+    of the matters still open fell in it. Kept on the screenplay (known, and 'fallen' on the matter); {} when it could not be read."""
     from sim.trace import trace
     sp = context.screenplay
     facts = '\n'.join(f"- {f['text']}" for f in sp.facts if not f.get('of'))
     if not facts or not act_text:
         return {}
     known = getattr(sp, 'known', {}) or {}
-    reply = _ask(context.llm, READ.format(standing=context.standing_question, facts=facts, act=act_text, leads=', '.join(leads),
+    standing = [f for f in sp.facts if not f.get('fallen')]
+    reply = _ask(context.llm, READ.format(matters='\n'.join(f"{n}. {sp.matter(f)}" for n, f in enumerate(standing, 1)) or 'None.', standing=context.standing_question, facts=facts, act=act_text, leads=', '.join(leads),
                                           known='\n'.join(f'{n}: {k}' for n, k in known.items()) or 'Nothing yet.'), 'director.read', 300)
     for line in _lines('knows', reply):
         f = _fields(line)
         if len(f) > 1 and f[0] in leads and f[1].lower().strip(' .') not in ('nothing yet', 'nothing', 'none'):
             known[f[0]] = f[1]
-    nearer = (_lines('nearer', reply) or ['yes'])[0].lower().startswith('y')
+    fell = []
+    for line in _lines('fallen', reply):
+        f = _fields(line)
+        n = int(f[0].strip(' .')) if f[0].strip(' .').isdigit() else 0
+        if 0 < n <= len(standing) and len(f) > 1 and f[1]:
+            standing[n - 1]['fallen'] = f[1]
+            fell.append({'matter': standing[n - 1]['text'], 'how': f[1]})
     sp.known = known
-    sp.walked_past = 0 if nearer else getattr(sp, 'walked_past', 0) + 1
-    trace.event('director_read', known=known, nearer=nearer, walked_past=sp.walked_past)
-    return {'known': known, 'nearer': nearer}
+    trace.event('director_read', known=known, fallen=fell)
+    return {'known': known, 'fallen': fell}

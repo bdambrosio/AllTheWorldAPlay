@@ -56,11 +56,11 @@ Three things found in eight scenes of 2026-11-17 (logs/review-20261117) and chan
   - a talk's length was counted from a transcript cut to its last ten lines, so no limit above
     ten was ever met and one talk ran 41 lines: the talk's turns are counted (natural_dialog_end)
   - the beats were arranged once and then changed in play by two older steps that never saw the
-    sheet: each beat was looked at again before it was played (refresh_task: 17 times in 41 the
-    beat was replaced, three of them the beat that carried the ending, and one by a beat that
+    sheet: each beat was looked at again before it was played (17 times in 41 the beat was
+    replaced, three of them the beat that carried the ending, and one by a beat that
     contradicted it), and a thing agreed in talk became a beat for each party (ten beats in
-    eight scenes). With an owner a beat is played as arranged (switch 'owner_beats'), and a
-    thing agreed between two is one beat
+    eight scenes). Both steps are gone: a beat is played as arranged, and what is agreed in talk
+    is a promise (Character._promised)
   - (after the first whole play, lost-20261117-104840) a beat already played in the talk of an
     earlier one is not begun (already_done), unless the scene has arrived short of its floor
     and is playing on: there a beat is what gives it its lines
@@ -147,14 +147,13 @@ What the scene is to settle: {{$ending}}
 The matters, as outcomes:
 {{$outcomes}}
 What each is after: {{$goals}}
-{{$keeps}}
 The proposals:
 {{$proposals}}
 
 Write three to six beats, in the order they are to be played. A beat is one thing one character sets out to do; whoever it is put to answers it as they will.
 - Take a proposal as it stands wherever you can: give its number as "from" and leave "name", "what" and "done_when" empty.
 - Two beats never go after the same thing. Where two proposals ask for, offer or do the same thing (in the same words or in others, by the same character or by both), keep one and drop the other. A proposal that is a later stage of the same demand ("ask", then "press", then "hold to it") is the same thing.
-- Each 'happens' outcome is a matter to be settled, and needs a beat that brings it to a head: someone asks for it, offers it, presses it or does the thing that forces an answer. If no proposal does, write a new beat for the character who most wants it settled: "from" is null, and it is written from what that character wants and knows, never from what another keeps back. No beat says which way the matter falls, or what the one it is put to answers or does.
+- Each 'happens' outcome is a matter to be settled, and needs a beat that puts it: someone asks for it, offers it, shows it or does the thing it turns on. In a shared job, a lull or play nobody is pressed for it. If no proposal does, write a new beat for the character who most wants it settled: "from" is null, and it is written from what that character wants and knows, never from what another keeps back. No beat says which way the matter falls, or what the one it is put to answers or does.
 - Keep the beats that are a character's own business and ask nothing of anyone else (work in hand, a joke, something offered, shown or told): the people are seen in those. A scene is not only its ending.
 - Order: what a later beat needs comes before it; the beats that bring about the ending come late; a beat that takes anyone away from this place is the last of all. Every character who proposed has a beat, and none has more than two running.
 - "done_when": something the character can bring about alone, or that either answer from the one it is put to satisfies (told, or refused). Never one that waits for someone else to give in.
@@ -281,8 +280,6 @@ class Owner:
         cast = {e['actor'].name: e['actor'] for e in proposals}
         goals = '; '.join(f"{name}: {(entry or {}).get('goal', '')}" for name, entry in (scene.get('characters') or {}).items()
                           if isinstance(entry, dict))
-        keeps = '\n'.join(f"{name} keeps back in this scene: {'; '.join(entry['keeps'])}"
-                          for name, entry in (scene.get('characters') or {}).items() if isinstance(entry, dict) and entry.get('keeps'))
         lines = []
         for i, e in enumerate(proposals):
             t = e['task']
@@ -292,7 +289,7 @@ class Owner:
         kind = str(scene.get('kind') or '').strip()
         reply = context.llm.ask({'title': scene.get('scene_title', ''), 'place': scene.get('location', ''), 'kind': f' (a {kind})' if kind else '',
                                  'setup': scene.get('pre_narrative', ''), 'ending': scene.get('post_narrative', ''), 'outcomes': outcomes,
-                                 'goals': goals or 'not given', 'keeps': (keeps + '\n') if keeps else '', 'proposals': '\n'.join(lines)},
+                                 'goals': goals or 'not given', 'proposals': '\n'.join(lines)},
                                 [UserMessage(content=BEATS)], tag='scene.beats', temp=0.2, stops=['</end>'], max_tokens=700)
         found = json_reply.parse(reply) if reply else None
         rows = found.get('beats') if isinstance(found, dict) else None

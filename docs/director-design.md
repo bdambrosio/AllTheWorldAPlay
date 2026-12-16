@@ -269,8 +269,8 @@ So what is built (`src/sim/director.py`, Bruce's go-ahead 2026-11-18) is lighter
   their place. Nothing says what they will tell.
 - No steer and no planned choice. The act planners are given the question and told to plan no
   scene that answers it for anyone (`Context.episode_note`).
-- **read**: after each act, what each leading person has now come to, and whether the act came
-  nearer; the next act's planners are told.
+- **read**: after each act, what each leading person has now come to, and which of the matters
+  still open fell in the act; the next act's planners are told.
 
 A play file with no `standing_question` is played as before. Not built: pressure cards, hinges,
 the closing verdict, per-sketch declarations beyond the question itself. No live run yet.

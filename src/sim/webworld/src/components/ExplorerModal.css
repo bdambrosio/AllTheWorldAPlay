@@ -530,27 +530,7 @@ h5 {
   cursor: pointer;
 }
 
-.decisions-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 20px;
-}
-
-.decision-item {
-  background-color: #444;
-  padding: 10px;
-  border-radius: 4px;
-  border-left: 3px solid #ffa500; /* Orange accent for decisions */
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.no-decisions {
-  color: #aaa;
-  font-style: italic;
-  padding: 8px;
-} 
+ 
 
 .character-description {
   background-color: #444;
@@ -565,23 +545,6 @@ h5 {
   background: #333;
   color: #666;
   cursor: not-allowed;
-}
-
-.decision-item {
-  background: #444;
-  padding: 10px;
-  border-radius: 4px;
-  margin-bottom: 8px;
-}
-
-.decision-taken {
-  color: #9ff;
-  margin: 4px 0 0 10px;
-}
-
-.decision-left {
-  color: #aaa;
-  margin: 4px 0 0 10px;
 }
 
 .pursuit-line {
