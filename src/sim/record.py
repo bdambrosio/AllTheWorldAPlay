@@ -29,7 +29,7 @@ import re
 from sim import ablation, keeper, ledger, stage, survival, world
 from sim.trace import trace
 from utils.Messages import UserMessage
-from utils import json_reply
+from utils import hash_utils, json_reply
 
 KINDS = ('item', 'holding', 'condition', 'presence', 'place', 'time', 'stock', 'outcome', 'gender', 'writing')
 
@@ -184,6 +184,7 @@ def of(context, actor, people=None, full=False):
         *([survival.facts_note(context)] if survival.facts_note(context) else []),
         *(['What stands (so in this world, whoever knows it; each is known only to those named with it):\n' + survival.stands_note(context)]
           if survival.stands_note(context) else []),
+        *(['Promised, and not yet done:\n' + promised_note(context, numbered=True)] if full and promised_note(context) else []),
         'Holdings: ' + (' | '.join(f"{c.name}: {'; '.join(survival.named(context, i, reader=None) for i in c.body.inventory) or 'nothing'}" for c in people
                                    if getattr(c, 'body', None) is not None) or 'not tracked'),
         'Lying here, for anyone present to take or use: ' + ('; '.join(survival.named(context, p, reader=None) for p in survival.lying(context, at)) or 'nothing'),
@@ -196,6 +197,31 @@ def of(context, actor, people=None, full=False):
         'Danger: ' + (danger(actor) or 'none'),
         *(_acts(context, actor, people) if full else []),
     ])
+
+
+def promise(context, number):
+    """The open promise of this number, or None."""
+    number = str(number).strip()
+    return next((p for p in ledger.of(context).promised if str(p['n']) == number and not p['closed']), None)
+
+
+def close_promise(context, number, how, by=None):
+    """What was promised has been done, can no longer be, or is let go: it is not open any more. A
+    promise is opened by the line that makes it (Character._promised) and closed here, by what the
+    world rules of a deed. (Nothing ever closed one: a draft promised 'within the hour' was promised
+    nine times in a scene, and stood as nine things still to be done.)"""
+    p = promise(context, number)
+    if p is not None:
+        p['closed'] = how
+        ledger.of(context).wrote('promised')
+        trace.event('promise_closed', who=p['who'], what=p['what'], how=how, by=by)
+    return p
+
+
+def promised_note(context, numbered=False):
+    """What is promised and still open, oldest first."""
+    rows = [p for p in ledger.of(context).promised if not p['closed']][-16:]
+    return '\n'.join((f"{p['n']}. " if numbered else '') + f"{p['who']} ({p['kind']}, said to {', '.join(p['to']) or 'nobody'}): {p['what']}" for p in rows)
 
 
 def account(context, reader, about=None, people=None, full=False):
@@ -211,12 +237,11 @@ def account(context, reader, about=None, people=None, full=False):
     if reader == 'planner':
         cast = list(people) if people is not None else context.everyone()
         told = [f"{t['who']} has told {', '.join(t['to']) or 'nobody yet'}: {t['fact']}" for t in ledger.of(context).told][-24:]
-        promised = [f"{p['who']} ({p['kind']}, said to {', '.join(p['to']) or 'nobody'}): {p['what']}" for p in ledger.of(context).promised][-16:]
         stands = survival.stands_note(context)
         parts = [survival.things_note(context, people=cast), survival.writings_note(context, people=cast),
                  ('What stands (so in this world, whoever knows it; each is known only to those named with it):\n' + stands) if stands else '',
                  ("What each has told of their own life (the one told knows it from then on):\n" + '\n'.join(told)) if told else '',
-                 ("What has been promised or agreed (the latest, and not every word said), oldest first:\n" + '\n'.join(promised)) if promised else '']
+                 ("What has been promised or agreed and not yet done, oldest first:\n" + promised) if (promised := promised_note(context)) else '']
         return '\n'.join(p for p in parts if p)
     if reader == 'stage':
         return of(context, about, people, full)
@@ -699,36 +724,22 @@ def settle(context, actor, action, facts, narration, rewrite, kind='do', source=
 # not meant as a lie, is an error of the engine ("Here. Clean water." with empty hands, which
 # the listener then took as given), and is said again without it before anyone hears it.
 # Everything else a character says is its own: opinions, guesses, plans, fears, figures of speech.
-RESAY = """A character in a play was about to say the line below, but part of it is untrue of the speaker at this moment, and the character did not mean to lie.
-
-Speaker: {{$name}}
-<about {{$name}}, now>
-{{$record}}
-</about>
-
+RESAY = """You are the actor playing {name} in an improvised play. {name} is about to say:
 <line>
-{{$line}}
+{line}
 </line>
 
-Not so, or not {{$name}}'s to know:
-{{$claims}}
-(Who is who: {{$cast}})
-What {{$name}} does not know:
-{{$unknown}}
-A thing {{$name}} does not know may be asked about, or guessed at as a guess; a name not yet heard is not used ('you', or nothing).
+At this moment that is not so of {name}, who would know it:
+{claims}
 
-Say the line again as {{$name}} would, in the same voice, in the first person, and no longer than it was. Keep everything else it says and means; leave out what is not so.
-- Do not announce the correction: never "It's morning", "I'm not up the tree", "I have no water". Just do not say the untrue thing.
-- Do not move the untrue thing onto someone else.
-- If the point of the line was the untrue part, say what {{$name}} can truly say toward the same end: an offer of water one does not have becomes an offer to fetch it; a claim to hold a branch becomes going to get one; a warning that it is nearly dark becomes a warning that dark will come.
-Respond with the spoken words only.
-</end>
-"""
+Either {name} means to say it all the same (a lie, a bluff, a joke), and it stands as it is; or you had not been told, and {name} says something else. Then say the line again as {name} would, in the same voice, no longer than it was, with everything else it says and means kept and what is not so left out. Do not announce the correction. Where the untrue part was the point of the line, say what {name} can truly say toward the same end (an offer of water {name} does not have becomes an offer to fetch some).
 
-# 'doing' is asked for but not acted on: the world does not keep what a character is doing with
-# itself (scanning, holding a position), so nothing can show such a line wrong; and a spoken
-# deed that is one of the world's actions ("I'm drinking") is made true instead (survival.spoken_deed)
-SPEECH_KINDS = ('aloud', 'holds', 'body', 'where', 'here', 'danger', 'time', 'done', 'gender', 'knows', 'writing', 'whose', 'past')
+Answer with these two lines only:
+#meant yes or no
+#line the words {name} speaks, when the answer is no; else nothing
+</end>"""
+
+SPEECH_KINDS = ('holds', 'body', 'done', 'aloud')
 
 
 def speech_claims(context, speaker, found):
@@ -739,35 +750,27 @@ def speech_claims(context, speaker, found):
     return [(f['kind'], f['words'].strip(' "\'')) for f in json_reply.items(found, 'findings', SPEECH_KINDS)]
 
 
-def speech(context, speaker, line, listener=None, deed=''):
-    """A spoken line as its speaker can truly say it: (line, give). `give` is (thing, person)
-    when the line itself hands over something the speaker holds, else None. One check; one
-    rewrite when it finds something; a line the rewrite leaves no better is cut to its sound
-    sentences. Traced as 'speech_check'."""
+def speech(context, speaker, line, listener=None):
+    """A spoken line as it is said. It is the speaker's own: it may be a lie, a guess or a mistake, and
+    it stands. What it does, tells and promises is ruled in one call (resolver.resolve_words) and left
+    on speaker.said for Character._acts. One wrong about the speaker's own hands, body or present deed
+    means that its actor was not told something: the actor is asked once whether it was meant, and the
+    two accounts are logged. Traced as 'speech_check'."""
     if (not line or not survival.config(context) or getattr(speaker, 'body', None) is None
             or not world.on(speaker) or not ablation.enabled('speech_gate')):
-        return line, None
+        return line
     people = [speaker] + [c for c in speaker.bystanders() if c is not speaker]
     if listener is not None and listener not in people and world.on(listener):
         people.append(listener)
-    about = of(context, speaker, people)
-    missing = speaker.does_not_know() if hasattr(speaker, 'does_not_know') else []
-    unknown = '\n'.join(f'- {m}' for m in missing) or 'nothing listed'
     read = survival.read_by(context, speaker)
-    if read and 'Writings' not in about:
-        about += '\nWritings (what the written things the speaker has read say): ' + read.replace('\n', '; ')
     speaker.said = None
-    # the line is resolved as a deed is (sim/resolver.py resolve_words): what it hands over,
-    # what it states that is not so, what it tells of the speaker's life and what it promises
     from sim import resolver
-    found = resolver.resolve_words(context, speaker, line, listener, deed=deed, about=of(context, speaker, people, full=True)
+    found = resolver.resolve_words(context, speaker, line, listener, about=of(context, speaker, people, full=True)
                                    + (f"\nWritings {speaker.name} has read: " + read.replace('\n', '; ') if read else ''))
     if found is None:
         trace.event('check_unreadable', of='speech', reply='')
-        return line, None   # unreadable: the line stands as written
-    handed = next((e for e in found['effects'] if e.get('thing') and e.get('to')), None)
-    found['give'] = {'thing': handed['thing'], 'to': handed['to']} if handed else None
-    speaker.said = found   # Character.acts applies it once the line stands
+        return line   # unreadable: the line stands as written
+    speaker.said = found   # Character._acts applies it
     # A name told in a line is known from then on to everyone who heard it: one the speaker itself
     # knows, and that is in the line as it is finally said. (Joe gave his name, the check missed
     # it, and Samantha 'did not know' the name she used all night, until one use of it was cut to
@@ -787,48 +790,31 @@ def speech(context, speaker, line, listener=None, deed=''):
                     hearer.unknown_names -= learned
                     trace.event('name_learned', character=hearer.name, names=sorted(learned), said_by=speaker.name)
     claims = speech_claims(context, speaker, found)
-    give = None
-    handed = found.get('give') if isinstance(found.get('give'), dict) else None
-    if handed and not claims:
-        named = str(handed.get('thing') or '').strip().lower()
-        thing = next((i for i in speaker.body.inventory if i.lower() == named), None) \
-            or next((i for i in speaker.body.inventory if named and (named in i.lower() or i.lower() in named)), None)
-        person = next((c for c in people if c is not speaker and c.name.lower() == str(handed.get('to') or '').strip().lower()), None)
-        give = (thing, person) if thing and person is not None else None
     if not claims:
         heard_names(line)
-        trace.event('speech_check', character=speaker.name, outcome='ok', claims=[], gives=give[0] if give else None)
-        return line, give
-    # the line will not stand as written: what was read of its words is not applied; a deed done
-    # beside it is, whatever becomes of the words. A line that was only written with what is not
-    # spoken in it ('She snorts.') says what it said: what it told and promised stands.
-    if any(kind != 'aloud' for kind, _ in claims):
-        speaker.said = {**found, 'tells': [], 'promises': [], 'retold': ''} if deed and isinstance(speaker.said, dict) else None
-    put_right = str(found.get('line') or '').strip().strip('"“”').strip()
-    if put_right and put_right != line:
-        # the call that found what is not so, with the stage before it, also says the line as it
-        # can truly be said (a second, smaller call told only the words to avoid kept 'Somebody
-        # knelt here before us' two times in three, having dropped 'a stranger')
-        trace.event('speech_check', character=speaker.name, outcome='resaid', claims=[f'{k}: {w}' for k, w in claims], before=line, after=put_right)
-        heard_names(put_right)
-        return put_right, None
-    # with what the stage shows instead, where the finding gave it ('Samantha left the fingermarks at 08:01')
-    whys = {str(f.get('words') or '').strip(' "\''): str(f.get('why') or '').strip() for f in found.get('findings') or [] if isinstance(f, dict)}
-    again = context.llm.ask({'name': speaker.name, 'record': about, 'line': line, 'cast': cast(context), 'unknown': unknown,
-                             'claims': '\n'.join(f'- {w}' + (f' (in fact: {whys[w]})' if whys.get(w) else '') for _, w in claims)}, [UserMessage(content=RESAY)],
-                            tag='record.resay', temp=0.6, stops=['</end>'], max_tokens=120)
-    again = (again or '').strip().strip('"“”\'').strip()
-    carried = lambda text: [c for c in claims if ' '.join(c[1].lower().split()).rstrip('.') in ' '.join(text.lower().split())]
-    if again and not carried(again):
-        result, outcome = again, 'resaid'
-    else:
-        kept = strip(line, claims)
-        result, outcome = (kept, 'cut') if kept else (again or line, 'unfixed')
-    trace.event('speech_check', character=speaker.name, outcome=outcome, claims=[f'{k}: {w}' for k, w in claims],
-                before=line, after=result)
+        trace.event('speech_check', character=speaker.name, outcome='ok', claims=[])
+        return line
+    whys = {str(f.get('words') or '').strip(' "\''): str(f.get('why') or '').strip() for f in found['findings']}
+    reply = speaker.llm.ask({}, [UserMessage(content=RESAY.format(name=speaker.name, line=line, claims='\n'.join(f"- '{w}': {whys.get(w) or 'not so'}" for _, w in claims)))],
+                            tag='record.resay', temp=0.6, stops=['</end>'], max_tokens=140) or ''
+    again = (hash_utils.find('line', reply) or '').strip().strip('"“”').strip()
+    meant = not again or not (hash_utils.find('meant', reply) or '').strip().lower().startswith('n')   # unread: it stands
+    result = line if meant else again
+    if not meant:   # a thing the first words handed over is not handed over by the others
+        found['effects'], found['page'] = [e for e in found['effects'] if e.get('promise')], ''
+    trace.inconsistency("a speaker's own hands, body or deed", {f"{speaker.name}'s line": line, 'the stage': '; '.join(f'{k}: {w} ({whys.get(w)})' for k, w in claims)},
+                        used='the line, meant as said' if meant else 'the line as said again', calls=('generate_dialog_turn', 'character.say', 'Character.generate_acts', 'stage.resolve_say', 'record.resay'),
+                        character=speaker.name)
+    trace.event('speech_check', character=speaker.name, outcome='meant' if meant else 'resaid', claims=[f'{k}: {w}' for k, w in claims], before=line, after=result)
     heard_names(result)
-    return result, None
+    return result
 
+
+def hidden_from(character):
+    """For the actor, never the character: what is so in this world and the character does not know.
+    (Secrecy binds characters, not actors.) '' when there is none."""
+    rows = [s['fact'] for s in ledger.of(character.context).standing if not s['ended'] and character.name not in s['known']]
+    return '\n'.join(f'- {r}' for r in rows)
 
 
 # --------------------------------------------------------------------------- deeds
@@ -851,11 +837,6 @@ def gone(act):
     return [t for t in targets if t is not None and hasattr(t, 'name') and stage.off_stage(t)]
 
 
-def left_words(leaves):
-    """Who goes, as the engine keeps it (None, 'alone' or the characters who go along), in words."""
-    return 'stays' if not leaves else 'goes alone' if leaves == 'alone' else 'goes with ' + ', '.join(c.name for c in leaves)
-
-
 def judge(context, character, act):
     """Have a Do judged, once, before it can be chosen: act.resolved is what it is made of
     ('drink@Spring1', 'kneel + take the arm of@Joe', 'passing'), or '' when it cannot be done,
@@ -870,13 +851,8 @@ def judge(context, character, act):
     act.found = resolver.resolve(context, character, act)
     act.resolved, act.refusal = ('resolved', '') if act.found['can'] else ('', act.found['why'] or 'it cannot be done here')
     if act.found['can']:
-        marked = getattr(act, 'leaves', None)
-        act.leaves, act.leaves_to = resolver.leaving(context, character, act.found)
-        if bool(marked) != bool(act.leaves):
-            trace.inconsistency('going out of the scene', {"the actor's mark": left_words(marked), "the world's ruling": left_words(act.leaves)}, used="the world's ruling",
-                                calls=('Character.generate_acts', 'stage.resolve_deed'), character=character.name, deed=act.action[:200])
-    else:
-        act.found = None
+        return
+    act.found = None
 
 
 def _unsound(context, character, act):

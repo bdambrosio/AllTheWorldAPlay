@@ -1,5 +1,7 @@
 # The world holds what is so, not what may be done
 
+> **Where this stands (2026-12-16).** Built: every world file states facts and the tables are gone. A leaving is now one of the changes a deed can have, with the time the person means to be back, and a line is ruled after the deed, for the few things words alone can do (`who-decides-what.md`).
+
 Agreed 2026-11-22. This replaces the catalogue of actions in the world files (the "rules"), the
 tables of ways a need is eased, the states, and the code that offers, matches and applies them.
 

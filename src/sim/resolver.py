@@ -46,7 +46,7 @@ RESOLVE = """You keep the physical world of an improvised play. A character is a
 <deed>
 {deed}
 </deed>
-{leaves}
+
 How this world works:
 - It is the world the setting describes. What an ordinary person could do there with their body and what is at hand can be done, though it take time and effort (a fire worked up from dry wood, a shelter of boughs); what they could not, cannot, however the deed is worded.
 - The stage above is the truth of who holds what, and of every thing the play has so far had to do with. Beside those, a place has to hand what a place of its kind plainly has (a kitchen its cups, plates and forks, a bar its glasses and bottles, a wood its sticks and stones): such a thing is there, and the first deed to use it says it as a new effect, from the place. What is particular is only where the stage has it: a thing someone owns or has named (the grey suit, the car keys, a letter), money, food and drink in a world where they are hard come by, and anything the stage shows elsewhere.
@@ -59,7 +59,10 @@ How this world works:
 - A body's needs are on the stage (Bodies). Eating, drinking, resting or tending a wound eases the need it answers when what it takes is really here. Say it as a need effect, and how far: a little, well or fully, as the facts and ordinary sense have it (a mouthful a little, a meal well). Half of a thing eases less than the whole and leaves the other half: say the state the thing is left in. It is done whether or not the body was in want.
 - Money is on the stage (Bodies). It moves only as a money effect, from the one who pays to the one paid, in the sum the facts give or the people have agreed. Someone outside the scene who is paid, or pays, in the ordinary way of this world (the bar, the baker, an employer) is named in plain words. Nobody pays what they do not have, and no money comes from nowhere.
 - A thing that leaves the play by the deed (eaten, drunk, burnt, sold to someone outside the scene) is a gone effect: it is then nowhere. A place that gives a thing which runs out (a bush, a shelf, a woodpile) is left with a mark saying how much is left, and a later deed is ruled by that mark. A place and its parts take marks, never a state: a state is for a thing held or lying here. A part of a place that a deed changes back (a bolted door unbolted, a shut window opened) is a new mark that ends the old one.
-- A deed takes the time it would take: give it in minutes when it is more than a moment.
+- Someone whose deed sets off for another place, or out of here (out of the door, home, off to fetch something that is not here), goes: say it as a goes effect. They then have no part in this scene until they are back, if they come back at all. The deed is ruled up to the moment they are gone: what they go to do or get is not done yet, so it is no effect and is not on the page; it is ruled once, when they are back. Getting up, getting ready, or saying that one will go is not going.
+- Someone whose deed is coming back is here again, and does not go. What they went for has been done in the time they were away, as far as it could be: they have with them what it would plainly have got, in the ordinary way and at its price: it is new, and theirs, and the money is paid. What takes the say of anyone in the play is not got by it.
+- What people have promised is on the stage (Promised), each with its number. A deed that does what was promised, or after which it can no longer be done, closes that promise: say it as a promise effect. Beginning on it, or speaking of it, does not.
+- A deed takes the time it would take: give it in minutes when it is more than a moment. The time of a walk to a named place is reckoned for you: leave it out.
 - Where a deed may or may not come off, or may go badly (a search, a doubtful mouthful, a repair), do not decide it. Say how likely it is to go as the doer means, from the facts and from how things stand here, and what follows either way: the draw is made for you.
 - Words reach someone who is not here only by a means the facts give (a phone, a radio): say it as a sent effect.
 - A danger upon someone is on the stage (Danger), and what this world says of such dangers is among its facts. A deed against it (to drive it off, to hide from it, to bar a door on it, to buy it off) is put to chance unless it could hardly fail or hardly work: how likely, from the facts and from what the doer has to hand, and what follows either way. If so: the danger over. If not: the danger still there, and whoever it reaches hurt, as a need effect on the harm this world counts, a little, well or fully. A deed that does not touch the danger leaves it as it is, and it is not for you to end it out of kindness.
@@ -88,6 +91,7 @@ Answer in JSON only:
      {{"thing": "<exact name>", "gone": "<how it leaves the play: eaten, drunk, burnt, sold to the dealer>"}},
      {{"money": <the sum, a number>, "from": "<who pays: a person here by name, or in plain words someone outside the scene>", "to": "<who is paid, likewise>"}},
      {{"stands": "<what is now settled, one plain sentence with the day>", "about": ["<each person it concerns, by name>"], "ends": "<a sentence under What stands that this ends, word for word; else empty>"}},
+     {{"promise": <the number of a promise listed under Promised>, "now": "<kept, broken or let go>"}},
      {{"sent": "<the words sent>", "to": "<the person they reach, by name, wherever they are>", "by": "<the means the facts give>"}},
      {{"chance": "<how likely it goes as the doer means: rare, unlikely, as likely as not, likely or almost certain>", "if_so": [<the effects if it does, in these same forms>], "so_page": "<what is then seen, one short sentence>", "if_not": [<the effects if it does not>], "not_page": "<what is then seen>"}},
      {{"found": "<a thing listed as hidden here, by its exact name, that a search brings to light>"}},
@@ -97,8 +101,8 @@ Answer in JSON only:
      {{"who": "{name}", "touches": "<the person touched>", "how": "<two to four words>"}},
      {{"mark": "<a lasting change the deed makes to the place itself or a part of it (a door, a window, a shelf, the ground), as it now is, two to six words. A touch, a footstep, a thing looked at leaves none>", "ends": "<a trace the stage lists here that this undoes or takes the place of, word for word; else empty>"}},
      {{"place": "<a place this deed reaches or makes, which the stage does not name, two or three plain words>", "kind": "<what kind of place, one or two words>", "at": "<the named place it is inside or beside, by its exact name>", "inside": true or false, "metres": <how far from that place, when beside it>, "enclosed": true or false}},
-     {{"who": "{name}", "goes": "<a place named on the stage (one a few steps off is stepped over to, and the scene goes on), a place this deed has made, or the words out of the scene>", "with": ["<those {name} asks along>"]}},
-     {{"new": "<a thing now made or picked, or taken up from what this place plainly has>", "from": "<the place, or the things here, it comes from>"}}],
+     {{"who": "{name}", "goes": "<a place named on the stage (one a few steps off is stepped over to, and the scene goes on), a place this deed has made, or the words out of the scene>", "with": ["<those {name} asks along>"], "back": <in how many minutes {name} means to be here again, as the deed says it or as such an errand would take; 0 when {name} is not coming back here>}},
+     {{"new": "<a thing now made, picked or bought, or taken up from what this place plainly has. It is then lying here: where the deed leaves it with someone, a later effect puts it in their hands, from here to them>", "from": "<the place, or the things here, it comes from>"}}],
   "minutes": <about how long the deed takes; 0 for a moment>,
   "held": "<each thing held that bears on this deed, and how it stands; empty if none bears>",
   "left_out": "<the part of the deed that is not done, in a few words; empty if all of it is done>",
@@ -174,6 +178,7 @@ def faults(context, character, found):
     lack something, is the place too far) is the resolver's judgement, made with the whole stage
     before it, and is not judged again here: a second, cruder reading of the same rules refused
     a woman berries held out to her, twice, because another person carried berries too."""
+    from sim import record
     out, made = [], set()
     for e in found.get('effects') or []:
         if not isinstance(e, dict):
@@ -202,6 +207,9 @@ def faults(context, character, found):
                 out.append(f"how likely is one of: {', '.join(survival.LIKELY)}")
             for branch in ('if_so', 'if_not'):
                 out += faults(context, character, {'effects': e.get(branch) or []})
+        elif e.get('promise'):
+            if record.promise(context, e['promise']) is None:
+                out.append(f"there is no open promise numbered {e['promise']} on the stage")
         elif e.get('need'):
             who = _person(context, character, e.get('who') or character.name)
             if who is None or getattr(who, 'body', None) is None or survival.need_called(who.body, e['need']) is None:
@@ -242,13 +250,9 @@ def _ask(context, character, act, note=''):
     direction = getattr(character, 'direction', None) or {}
     scene = '\n'.join(filter(None, [f"It opened: {direction['setup']}" if direction.get('setup') else '',
                                     *context.witnessed(character, n=14)])) or 'Nothing yet.'
-    party = act.leaves if isinstance(getattr(act, 'leaves', None), list) else []
-    to = getattr(act, 'leaves_to', None)
-    leaves = '' if not getattr(act, 'leaves', None) else \
-        f"\nIts actor marks it as going out of the scene{' with ' + ', '.join(c.name for c in party) if party else ' alone'}{', for ' + to if to else ''}.\n"
     prompt = RESOLVE.format(world=f"{' '.join((context.initial_state or '').split())}\nThis world keeps count of: {keeper._tracks(context)}.",
                             stage=record.of(context, character, people(context, character), full=True), scene=scene,
-                            name=character.name, deed=act.action, leaves=leaves) + note
+                            name=character.name, deed=act.action) + note
     reply = context.llm.ask({}, [UserMessage(content=prompt)], tag='stage.resolve_deed', temp=0.2, stops=['</end>'], max_tokens=700)
     found = json_reply.parse(reply) if reply else None
     return found if isinstance(found, dict) and 'can' in found else None
@@ -303,15 +307,23 @@ def resolve(context, character, act):
 
 
 # ---------------------------------------------------------------------------- words
-# A line is resolved as a deed is: one call, shown the whole stage, what its speaker has lived,
-# what it has already told its hearer of its own life, and what it does not know, says what the
-# words do (a thing handed over in so many words), what they state that is not so, what they
-# newly tell of the speaker's life, and what they promise. It takes the place of the speech
-# check, the guess that words hand a thing over, the reading of commitments at a talk's end, and
-# the planner's reading of what was told. (Tested on 209 recorded lines: logs/review-20261120/act.)
+# A line is resolved once the deed beside it has been (Character._acts): one call, shown the whole
+# stage, what its speaker has lived and what it has already told its hearer of its own life, says
+# what the words do (a thing handed over in so many words, a promise let go), what they newly tell
+# of the speaker's life, and what they promise. What they claim is the speaker's: a person may lie,
+# guess or be wrong, and that it was said is all that is then so. The one thing looked for is a
+# line wrong about the speaker's own hands, body or present deed, which no person is: its actor had
+# not been told something, and is asked (record.speech). Until 2026-12-16 whatever the stage did not
+# bear out was put right here: 39 lines in 461, and 'did she flee out the back?' was taken from a
+# man who had seen her go, because the record still had her sitting there.
 _head, _rest = RESOLVE.split('How this world works:')
 _rules, _answer = _rest.split('Answer in JSON only:')
 _effects = _answer[_answer.index('  "effects"'):_answer.index('  "left_out"')]
+# What words alone can do, of all the forms a deed has: the rest is the deed's, and has been ruled.
+WORDS_DO = ('"to": "<the person who now holds it', '"read_by"', '"stands"', '"promise"', '"sent"')
+_say_effects = ('  "effects": [<one entry for each lasting thing the words do; empty for most lines>\n'
+                + ',\n'.join(l.rstrip(' ,') for l in _effects.split('\n') if any(w in l for w in WORDS_DO)) + '],\n')
+assert _say_effects.count('{{"') == len(WORDS_DO)
 # The prompt is in two parts. ACT_RULES is the same for every line a speaker says to a hearer (the world, its rules,
 # the form of the answer) and is sent first, so that a server that keeps what it is asked to (utils/llm_api.py
 # CACHED_LEAD) reads it once; it was the last three fifths of every prompt, and
@@ -319,7 +331,7 @@ _effects = _answer[_answer.index('  "effects"'):_answer.index('  "left_out"')]
 # lines, 2026-11-23: logs/review-20261123/cost.
 _act_rules = _rules.replace('The stage above is the truth', 'The stage is the truth')   # the stage now comes after the rules
 assert _act_rules != _rules
-ACT_RULES = """You keep the world of an improvised play. A character is about to act: to say something, to do something, or both at once. Say what the act does in this world as it now stands, and what of its words may stand. The world, how it works and the form of your answer come first; after them the stage as it now stands, what {name} has lived and told, and the act itself.
+ACT_RULES = """You keep the world of an improvised play. A character is about to speak. Say what the words do in this world as it now stands. The world, how it works and the form of your answer come first; after them the stage as it now stands, what {name} has lived and told, and the words. Whatever {name} does as the words are said has been done already, and is on the stage.
 
 <world>
 {world}
@@ -327,24 +339,19 @@ ACT_RULES = """You keep the world of an improvised play. A character is about to
 
 How this world works:""" + _act_rules + """
 The words:
-- The words are what {name} says aloud, and only that. Anything else written into them, what is done or how it is said ('She snorts.', '*pats her pocket*', '(whispered)'), is a finding (aloud). The mark (lie) is not one: it stays.
-- Words do nothing physical, with one exception: words that hand a thing the speaker holds to someone present, in so many words ("here, take half"), are that hand-over. Give it among the effects, and say in "page" what is seen.
-- A person cannot be mistaken about itself at this moment. A finding is something the words state as true now that the stage or <lived> contradicts: what {name} holds or hands over (holds); how its own body is (body); where it or someone present is (where); a thing at this place, or a state or trace of one, that the stage does not hold and a place of this kind would not ordinarily have (here: 'a clean-cut limb' where the stage has only torn bark); the danger on the stage, said to be gone, going or held off, or a danger said to be upon them that the stage does not show (danger); the hour or the light (time); a physical act said to be done or being done, here and now, that was not done (done); who made a trace or left a thing as it is, when the stage says whose doing it is and the words give it to someone else or to a stranger (whose); what a written thing says (writing); he or she against the cast (gender); something under does_not_know stated as known, unless <lived> shows {name} has since seen or been told it (knows); something under What stands that {name} is named as knowing, said otherwise (stands: 'I signed him this morning' when nothing is signed; what {name} is not named as knowing, {name} may get wrong, and that is no finding); and what was said or done earlier in the play, told wrongly (past: 'the berry theory' when it was the mushrooms). <lived> holds only the latest of the play: what is not in it may have been said or done before it, and is no finding.
-- What stands and {name} is not named as knowing is not {name}'s to know. {name} may be wrong about it, deny it or guess at it, and that is no finding of any kind: never put a line right from it.
-- These are never findings: a plan, a wish, a fear, a memory of life before the play, a guess said as a guess, what someone makes of what is here (who did it, what it means: 'somebody pruned this tree'), a question, an order, an offer, what is said of another's mind, a figure of speech, a deliberate lie marked (lie). When you are not sure, it is no finding.
+- Words do nothing physical: nobody moves, goes, pours or sits down by them. What they can do is an effect: hand over a thing the speaker holds to someone present, in so many words ("here, take half"; say in "page" what is seen), unless that has been done already; read out a writing the speaker holds; settle between people what others will have to reckon with, where both have now agreed to it and no signature is wanting (stands); let someone off a promise, or take one's own back (promise); or reach someone who is not here by a means the facts give (sent).
+- What the words claim is {name}'s own. A person may lie, guess, be mistaken, boast, joke, or speak in figures, about the world, the past, or anyone in it: such words stand, they are no finding, and you do not take what they claim for what is so.
+- There is one kind of finding: words by which {name} would have to be mistaken about {name} at this very moment, as nobody is. That is what is in {name}'s own hands, or is handed over by them (holds: 'Here, have two' from empty hands); the state of {name}'s own body (body); what {name} is doing here, or has done here in this scene (done: 'I've poured us both one' when nothing is poured). And what is written into the words and is not spoken: a gesture, or how it is said ('She snorts.', '*pats her pocket*', '(whispered)'; aloud; the mark (lie) is not one). Where it could be a joke, a figure of speech, a plan or a guess, it is no finding.
 - What {name} tells of its own life before the play is new to the world unless it is in <told>: list each new fact plainly, in the third person. If the words tell {listener} as news something already in <told>, give those words under "retold".
-- A promise is something the speaker says it will do, or agrees that they will do. Its kind: now, when it is to be done here in this scene (eat this, go in, set off); standing, when it is a rule or a condition to keep with nothing to do now ("no mushrooms", "wake me for my watch"); later, when it is for another time or place. A question, a proposal not yet agreed, or a demand on someone else is not a promise.
+- A promise is something the speaker says it will do, or agrees that they will do. Its kind: now, when it is to be done here in this scene (eat this, go in, set off); standing, when it is a rule or a condition to keep with nothing to do now ("no mushrooms", "wake me for my watch"); later, when it is for another time or place. A question, a proposal not yet agreed, or a demand on someone else is not a promise. Nor is one already listed under Promised, said again in whatever words: give it only where its terms are now different, with the number of the one it takes the place of.
 
 Answer in JSON only, in this form:
-{{"can": true or false,
-  "why": "<if a deed cannot be done: the world's reason, ten words at most; else empty>",
-""" + _effects + """  "left_out": "<the part of the deed that is not done, in a few words; empty if all of it is done or there is no deed>",
-  "page": "<what the audience sees {name} do: third person, present tense, only what is done, no words spoken, 30 words at most; empty when nothing is done but speaking>",
-  "findings": [{{"kind": "<aloud, holds, body, where, here, danger, time, done, whose, writing, gender, knows, stands or past>", "words": "<the words that say it, exactly>", "why": "<what the stage or the record shows instead, ten words at most>"}}],
-  "line": "<only when there is a finding: the words as {name} can truly say them, the same line in the same voice with each finding put right from what the stage shows or left out, and nothing else changed; else empty>",
+{{
+""" + _say_effects + """  "page": "<when the words hand a thing over, what the audience sees: third person, present tense, 20 words at most; else empty>",
+  "findings": [{{"kind": "<holds, body, done or aloud>", "words": "<the words that say it, exactly>", "why": "<what the stage or the record shows instead, ten words at most>"}}],
   "tells": ["<each new fact {name} tells of its own life before the play>"],
   "retold": "<the words that tell again as news what is already in told; else empty>",
-  "promises": [{{"who": "<who is to do it>", "what": "<what, in a few words>", "kind": "<now, standing or later>"}}],
+  "promises": [{{"who": "<who is to do it>", "what": "<what, in a few words>", "kind": "<now, standing or later>", "replaces": <the number under Promised of the one whose terms this changes; else 0>}}],
   "names": ["<each person the words tell the hearers the name of, as the cast names them>"]}}"""
 ACT_NOW = """The stage is the truth of now: who is here, how each body is, who holds what, what lies here, and whose doing each trace and each state of a thing is.
 <stage>
@@ -361,19 +368,10 @@ What {name} has already told {listener} of {name}'s own life before the play:
 {told}
 </told>
 
-What {name} does not know:
-<does_not_know>
-{unknown}
-</does_not_know>
-
-{name} is about to:
+{name} is about to say:
 <words>
 {words}
 </words>
-<deed>
-{deed}
-</deed>
-{leaves}
 
 Answer in JSON only, in the form given above.
 </end>"""
@@ -396,65 +394,52 @@ def tell(context, speaker, hearers, facts):
             book.told.append({'who': speaker.name, 'to': [h.name for h in hearers if h is not speaker], 'fact': fact, 'event': event})
 
 
-def resolve_words(context, speaker, words, listener=None, about=None, deed=''):
-    """What a spoken line does and states: {'effects', 'page', 'findings', 'line', 'tells',
-    'retold', 'promises', 'names', 'deed_refused'}, or None when the answer could not be read (the
-    line then stands as written). about: the stage as already rendered for the speaker
-    (record.speech). deed: what the speaker does as it speaks, resolved with the words as one
-    act; 'deed_refused' is then why it cannot be done, or ''."""
+def resolve_words(context, speaker, words, listener=None, about=None):
+    """What a spoken line does and states: {'effects', 'page', 'findings', 'tells', 'retold',
+    'promises', 'names'}, or None when the answer could not be read. about: the stage as already
+    rendered for the speaker (record.speech)."""
     from sim import keeper, record
     others = people(context, speaker)
     listener = listener if listener is not None else next((c for c in others if c is not speaker), None)
     direction = getattr(speaker, 'direction', None) or {}
     lived = '\n'.join(filter(None, [f"It opened: {direction['setup']}" if direction.get('setup') else '', *context.witnessed(speaker, n=16)])) or 'Nothing yet.'
-    missing = speaker.does_not_know() if hasattr(speaker, 'does_not_know') else []
     hearer = getattr(listener, 'name', 'the others')
     rules = ACT_RULES.format(world=f"{' '.join((context.initial_state or '').split())}\nThis world keeps count of: {keeper._tracks(context)}.",
                              name=speaker.name, listener=hearer)
     now = ACT_NOW.format(stage=about or record.of(context, speaker, others, full=True), name=speaker.name, listener=hearer, lived=lived,
-                         told='\n'.join(f'- {t}' for t in told_to(context, speaker, listener)) or 'Nothing yet.',
-                         unknown='\n'.join(f'- {m}' for m in missing) or 'Nothing listed.', words=words, deed=deed or '(does nothing; only speaks)', leaves='').replace('\n\n\nAnswer in JSON', '\n\nAnswer in JSON')
+                         told='\n'.join(f'- {t}' for t in told_to(context, speaker, listener)) or 'Nothing yet.', words=words)
     def ask(note=''):
         reply = context.llm.ask({}, [UserMessage(content=rules), UserMessage(content=now + note)], tag='stage.resolve_say', temp=0.2, stops=['</end>'], max_tokens=700)
         found = json_reply.parse(reply) if reply else None
-        if not isinstance(found, dict) or 'can' not in found:
+        if not isinstance(found, dict) or 'tells' not in found:
             return None, []
-        found['went'] = next((e for e in found.get('effects') or [] if isinstance(e, dict) and e.get('goes') and not _step(context, speaker, e)), None)   # set beside the mark in Character._acts
-        found['effects'] = [e for e in found.get('effects') or [] if isinstance(e, dict) and (not e.get('goes') or _step(context, speaker, e))]   # leaving is the actor's mark; a step within the scene is done
+        found['effects'] = [e for e in found.get('effects') or [] if isinstance(e, dict)]
         return found, faults(context, speaker, found)
     found, wrong = ask()
     if found is None:
         return None
     if wrong:   # sent back once with what is wrong with it, as a deed is (resolve): a thing's name cut short lost a deed
-        trace.event('resolve_again', character=speaker.name, deed=deed[:200], faults=wrong)
+        trace.event('resolve_again', character=speaker.name, words=words[:200], faults=wrong)
         again, still = ask(AGAIN.format(faults='\n'.join(f'- {w}.' for w in wrong)))
         if again is not None:
             found, wrong = again, still
     if not wrong:
         _draw(context, speaker, found)
-    left = str(found.get('left_out') or '').strip()
-    refused = ''
     if wrong:   # what names something that is not here does nothing
-        found['effects'], refused = [], wrong[0]
-    elif deed and not found.get('can'):
-        found['effects'], refused = [], str(found.get('why') or '').strip() or 'it cannot be done here'
-    elif deed and not found['effects'] and left:
-        refused = f'not here: {left}'
-    found['deed_refused'] = refused if deed else ''
-    if refused:
-        found['went'] = None
-    # a deed done is shown though it changes nothing that lasts; words alone are shown doing
-    # something only when they hand a thing over
-    found['page'] = str(found.get('page') or '').strip() if (found['effects'] or (deed and not refused)) else ''
-    found['left_out'] = left if deed and not refused else ''
-    found['line'] = str(found.get('line') or '').strip()
+        found['effects'] = []
+    beyond = [e for e in found['effects'] if not (e.get('to') and (e.get('thing') or e.get('sent')) or e.get('read_by') or e.get('stands') or e.get('promise'))]
+    if beyond:   # more than words can do: that is a deed's, and has been ruled already
+        trace.inconsistency('what words do', {'the ruling on the words': beyond, 'the deed': 'ruled before them'}, used='the deed', calls=('stage.resolve_say', 'stage.resolve_deed'),
+                            character=speaker.name, words=words[:200])
+        found['effects'] = [e for e in found['effects'] if e not in beyond]
+    found['page'] = str(found.get('page') or '').strip() if found['effects'] else ''
+    found['left_out'] = ''
     found['findings'] = [f for f in found.get('findings') or [] if isinstance(f, dict) and str(f.get('words') or '').strip()]
     found['tells'] = [str(t).strip() for t in found.get('tells') or [] if isinstance(t, str) and t.strip()]
     found['retold'] = str(found.get('retold') or '').strip()
     found['promises'] = [p for p in found.get('promises') or [] if isinstance(p, dict) and str(p.get('what') or '').strip()]
-    trace.event('resolved_words', character=speaker.name, words=words[:300], deed=deed[:300], refused=found['deed_refused'], effects=found['effects'], page=found['page'],
-                findings=found['findings'], tells=found['tells'], retold=found['retold'], promises=found['promises'],
-                minutes=found.get('minutes'), held=str(found.get('held') or '')[:300])
+    trace.event('resolved_words', character=speaker.name, words=words[:300], effects=found['effects'], page=found['page'],
+                findings=found['findings'], tells=found['tells'], retold=found['retold'], promises=found['promises'])
     return found
 
 
@@ -668,6 +653,8 @@ def effects_note(effects):
             out.append(f"the danger {e['danger']}")
         elif e.get('stands'):
             out.append(f"now stands: {e['stands']}")
+        elif e.get('promise'):
+            out.append(f"a promise {e.get('now') or 'kept'}")
         elif e.get('sent'):
             out.append(f"sent to {e.get('to') or '?'}")
         elif e.get('posture'):
@@ -691,15 +678,20 @@ def _step(context, character, e):
     return p if p is not None and world.can_walk_over(context, stage.here(character), p.xy) else None
 
 
-def leaving(context, character, found):
-    """Who goes out of the scene by this deed, and where to: (None | 'alone' | [characters], place or None).
-    Going to another place is going out of the scene: a scene has one place."""
-    goes = next((e for e in found.get('effects') or [] if e.get('goes')), None)
-    if goes is None or _step(context, character, goes) is not None:
-        return None, None
-    party = [c for c in (_person(context, character, n) for n in goes.get('with') or []) if c is not None and c is not character]
-    to = str(goes['goes']).strip()
-    return (party or 'alone'), (None if 'scene' in to.lower() else to)
+def goes(context, character, found):
+    """Where this act takes its doer, as the world ruled it: ([those asked along], the place on the
+    map or None, the place in words or None, the minutes until it means to be back or None), or None when
+    it takes them nowhere. The one thing that
+    decides whether someone has gone (docs/who-decides-what.md). The actor's answer had a mark for
+    it as well, and where the two differed the mark won: a woman 'picks up her bag and heads out to
+    buy the coffees' on the page, was marked as staying, and went on talking in the room."""
+    e = next((e for e in (found or {}).get('effects') or [] if isinstance(e, dict) and e.get('goes')), None)
+    if e is None or _step(context, character, e) is not None:
+        return None
+    party = [c for c in (_person(context, character, n) for n in e.get('with') or []) if c is not None and c is not character]
+    to, back = str(e['goes']).strip(), e.get('back')
+    back = float(back) if isinstance(back, (int, float)) and not isinstance(back, bool) and back > 0 else None
+    return party, world.called(context, to), (None if 'scene' in to.lower() else to), back
 
 
 POSTURES = {'sitting': 'sitting', 'kneeling': 'kneeling', 'crouching': 'kneeling', 'lying down': 'lying down', 'lying': 'lying down'}
@@ -709,7 +701,7 @@ def apply(context, character, act):
     """Do what the deed was found to do. Returns the world's own sentences for what it settled
     (what a world action found or eased, what a written thing says): the rest is on the page
     already, in the resolver's line."""
-    from sim import keeper
+    from sim import keeper, record
     found, facts, me = act.found, [], character.name
     opened = ledger.of(context).open
     if opened:   # the deed's event keeps what it was found to do, beside what that changes and the line shown
@@ -734,6 +726,8 @@ def apply(context, character, act):
                 survival.no_longer_stands(context, e['ends'])
             survival.stands(context, e['stands'], about=[a for a in e.get('about') or [] if isinstance(a, str)],
                             known=[c.name for c in [character] + list(character.hearers())])
+        elif e.get('promise'):
+            record.close_promise(context, e['promise'], _low(e.get('now')) or 'kept', by=me)
         elif e.get('danger'):
             if _low(e['danger']).startswith('over'):
                 survival.danger_over(context, e.get('how'))
@@ -773,7 +767,7 @@ def apply(context, character, act):
             if who is not None:
                 survival.leave_state(context, who, e['state'], placed=bool(e.get('placed')), ends=e.get('ends'), by=character)
         elif e.get('goes'):
-            near = _step(context, character, e)   # a few steps, within the scene: the doer is there (going further is leaving: `leaving`)
+            near = _step(context, character, e)   # a few steps, within the scene: the doer is there (going further is `goes`, played by Character._go)
             if near is not None:
                 survival.travel(character, near.xy)
         elif e.get('place'):

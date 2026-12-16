@@ -1,3 +1,4 @@
+<!-- March 2025, version 3: the character's cycle of an unplanned play. It does not describe a planned performance; see who-decides-what.md. -->
 <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
 <script>mermaid.initialize({startOnLoad:true});</script>
 

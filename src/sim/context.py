@@ -1010,12 +1010,60 @@ End your response with:
             updates = ''
         return updates
     
+    AWAY = 60   # minutes: someone who means to be away longer than this is not waited for in the scene
+
+    async def come_back(self, character=None):
+        """Those who went out of the scene meaning to come back, and whose time has come, are back in it.
+        What is done off the stage is ruled once, when its time has passed, as any deed is (sim/resolver.py):
+        the deed that went out was ruled only up to the door. One errand is one deed, whoever went along on it.
+        character: this one now, the time until then passing first (the scene has nothing to play without it)."""
+        from sim import resolver
+        from sim.agh import Act
+        for c in [character] if character is not None else self.actors + self.extras + self.npcs:
+            gone = stage.away(c)
+            if gone is None or (character is None and self.simulation_time < gone['back']):
+                continue
+            self.simulation_time = max(self.simulation_time, gone['back'])
+            who, party = gone['who'], [p for p in gone['party'] if stage.away(p) is gone]
+            for p in party:
+                p.left_scene, p.current_scene, p.away = None, self.current_scene, None
+            others = [p.name for p in party if p is not who]
+            minutes = round((gone['back'] - gone['since']).total_seconds() / 60)
+            act = Act(mode='Do', action=f"{who.name} comes back in{' with ' + ' and '.join(others) if others else ''}, {minutes} minutes after going out. What {who.name} went out to do: \"{gone['errand']}\"",
+                      actors=[who], reason='', duration=1, source=None, target=[])
+            act.found = resolver.resolve(self, who, act)
+            if resolver.goes(self, who, act.found) is not None:
+                trace.inconsistency('coming back to the scene', {'the stage': f'{who.name} is back', 'the ruling on the errand': act.found['effects']}, used='the stage', calls=('stage.resolve_deed',), character=who.name)
+            with self.committing('return', who):
+                ledger.of(self).wrote('exit')
+                at = self.simulation_time
+                told = resolver.apply(self, who, act) if act.found['can'] else ''
+                self.simulation_time = at   # the errand's time has passed already
+                page = stage.unnamed(who.name, act.found['page']) if act.found['can'] and act.found['page'] else f"comes back{' with ' + ' and '.join(others) if others else ''}."
+                self.add_event(f'{who.name} {page}', doer=who)
+                self.to_page(who.name, page)
+                if told:
+                    who.add_perceptual_input(told, percept=False, mode='internal')
+            for record_ in (self.scene_exits, self.act_exits):
+                for e in record_:
+                    if e['who'] in [p.name for p in party] and e.get('back'):
+                        e['returned'] = e.pop('back') and self.simulation_time.strftime('%H:%M')
+            trace.event('comes_back', character=who.name, party=others, errand=gone['errand'][:200], can=act.found['can'], page=page)
+            await asyncio.sleep(0)
+
+    def waited_for(self, character):
+        """Is this character away from the scene, and soon enough back to be waited for?"""
+        gone = stage.away(character)
+        return gone is not None and (gone['back'] - self.simulation_time).total_seconds() <= self.AWAY * 60
+
     def _exit_parties(self):
         """The last scene's exits, one for each party that went together (each member's exit names
         the others: listed as they stand, a pair leaving together read as two leaves or, filtered
         on that, as none)."""
         seen, parties = set(), []
         for e in getattr(self, 'last_scene_exits', []):
+            if e.get('returned'):
+                continue
             party = frozenset([e['who']] + list(e.get('with') or []))
             if party not in seen:
                 seen.add(party)
@@ -1662,7 +1710,7 @@ On #unknown: a character knows what it has lived (see what has happened lately) 
                   'things': record.account(self, 'planner', people=cast) or 'nothing tracked',
                   'facts': self.screenplay.facts_note(pasts=True),
                   'left_for': '; '.join(f"{e['who']}" + (f" with {', '.join(e['with'])}" if e.get('with') else '')
-                                        + f" left {e.get('from') or 'the last place'} at {e['time']}" + (f", for {e['to']}" if e.get('to') else '')
+                                        + f" left {e.get('from') or 'the last place'} at {e['time']}" + (f", for {e['to']}" if e.get('to') else '') + (f", meaning to be back by {e['back']}" if e.get('back') else '')
                                         for e in self._exit_parties())
                               or 'nobody left; they are where the last scene ended'}
         checked = bool(survival.config(self)) and bool(cast) and ablation.enabled('narration_gate')
@@ -2001,6 +2049,16 @@ On #unknown: a character knows what it has lived (see what has happened lately) 
                 self.scene_integrated_task_plan_index += 1
                 continue
             character = scene_task['actor']
+            if self.waited_for(character):
+                # away, and soon back: what others have to play is played first; with nothing left but
+                # what waits for it, the time passes and it is back
+                i = self.scene_integrated_task_plan_index
+                other = next((n for n in range(i + 1, len(self.scene_integrated_task_plan))
+                              if not stage.off_stage(self.scene_integrated_task_plan[n]['actor'])), None)
+                if other is not None:
+                    self.scene_integrated_task_plan.insert(i, self.scene_integrated_task_plan.pop(other))
+                    continue
+                await self.come_back(character)
             if stage.off_stage(character):   # it has left: what it had planned for here is not done here
                 trace.event('task_skipped', character=character.name, task=scene_task['task'].name, why='left the scene')
                 self.scene_integrated_task_plan_index += 1
@@ -2047,6 +2105,11 @@ On #unknown: a character knows what it has lived (see what has happened lately) 
             # trying to bed down beside a woman who had walked out (bellona)
             # ... and when every lead in it has gone, whoever stays behind at their own place
             still_here = [c for c in characters_in_scene if not stage.off_stage(c)]
+            soon = [c for c in characters_in_scene if self.waited_for(c)]
+            if len(still_here) <= 1 and soon and not (scene_owner.owner_of(self) and self.owner.over):
+                # alone until someone is back: the time passes
+                await self.come_back(min(soon, key=lambda c: c.away['back']))
+                still_here = [c for c in characters_in_scene if not stage.off_stage(c)]
             leads_in = [c for c in characters_in_scene if c in self.actors]
             if len(characters_in_scene) > 1 and (len(still_here) <= 1 or (leads_in and not any(c in still_here for c in leads_in))):
                 trace.event('scene_emptied', left=[c.name for c in characters_in_scene if stage.off_stage(c)],
@@ -2944,6 +3007,7 @@ End your response with: </end>""")]
         placed = [f"{c.name}: {stage.where(self, stage.here(c))}" for c in cast if world.on(c)]
         who_is_where = '\n'.join([f"{e['time']} {e['who']} left" + (f" together with {', '.join(e['with'])}" if e['with'] else '')
                                   + (f", for {e['to']}" if e.get('to') else '')
+                                  + (f", and came back at {e['returned']}" if e.get('returned') else f", meaning to be back by {e['back']}" if e.get('back') else '')
                                   for e in exits] or ['Nobody left.']) + '\nWhere each is now: ' + '; '.join(placed)
         bodies_text = '; '.join(f'{c.name}: {c.body.summary()}' for c in cast) or 'not tracked'
         found = None
@@ -3028,48 +3092,6 @@ End your response with: </end>""")]
             if len(choices) >= 2 and str(entry.get('character') or '').strip() and str(entry.get('decision') or '').strip():
                 decisions.append({'character': str(entry['character']).strip(), 'decision': str(entry['decision']).strip(), 'choices': choices[:3]})
         return decisions[:1]
-
-    EXIT_HOLDS = 2   # times a scene's open outcome may hold an exit
-
-    def exit_allowed(self, character, act):
-        """Whether `character` may go out of the scene with this act. An exit that leaves one
-        person or nobody on stage ends the scene, so it waits until the scene has been played:
-        no planned task is left but ones that are themselves a leaving (Task.leaves, which are
-        played last). A danger on the cast lifts this. ('Agreed, water first' marked as leaving
-        ended a scene after one task of six; at half played, 'want to go find out?' ended one
-        with four of six unplayed.) A count, not a model's opinion of whether the scene feels over."""
-        scene = self.current_scene
-        plan = self.scene_integrated_task_plan or []
-        if scene is None or not plan:
-            return True
-        party = act.leaves if isinstance(getattr(act, 'leaves', None), list) else []
-        on_stage = [c for c in self.actors + self.extras + self.npcs
-                    if getattr(c, 'current_scene', None) is scene and not stage.off_stage(c)]
-        if len(on_stage) < 2 or len([c for c in on_stage if c is not character and c not in party]) > 1:
-            return True   # the scene goes on without it
-        # and, where the scene has an owner, until nothing it was to arrive at is still open,
-        # unless the beat being played is itself the leaving (an ending may be the going: 'they
-        # set out together for the spring'). Two walked off to a spring from a talk, the branch
-        # one of them was to take up still lying there.
-        owner = scene_owner.owner_of(self)
-        waits = (owner is not None and not owner.winding and not getattr(owner.current_task(), 'leaves', False)
-                 and any(o['kind'] == 'happens' and o['state'] == 'open' for o in owner.outcomes))
-        # An open outcome holds an exit twice in a scene and no more. What is still open may be
-        # the going itself, or something the stage will not let be done: held without limit, two
-        # people announced their leaving seventeen times in one scene and sat down in the next,
-        # their planned ending ('he points to the gap, she matches his first steps') never allowed.
-        if waits and not self.staying_tasks_left():
-            owner.exit_holds = getattr(owner, 'exit_holds', 0) + 1
-            if owner.exit_holds > self.EXIT_HOLDS:
-                trace.event('exit_released', character=character.name, held=owner.exit_holds - 1,
-                            open=[o['text'] for o in owner.outcomes if o['kind'] == 'happens' and o['state'] == 'open'])
-                waits = False
-        allowed = (not self.staying_tasks_left() and not waits) or bool(getattr(self, 'active_threat', None)) or stage.tempo(character) == 'urgent'
-        # (staying_tasks_left is 0 once the scene's owner has closed it: a scene that has arrived may be left)
-        if not allowed:
-            trace.event('exit_held', character=character.name, played=self.scene_integrated_task_plan_index + 1, planned=len(plan),
-                        why='an outcome is still open' if waits and not self.staying_tasks_left() else 'beats are still to be played')
-        return allowed
 
     def staying_tasks_left(self):
         """How many of the scene's planned tasks are still to be played here: those after the one

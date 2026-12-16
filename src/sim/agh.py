@@ -439,7 +439,7 @@ End your response with:
                         start_time = start_time, 
                         duration = duration)
             # a task that takes its character out of the scene is played after the others
-            # (Context.integrate_task_plans) and is the only kind an exit may come from (exit_allowed)
+            # (Context.integrate_task_plans)
             task.leaves = (hash_utils.find('leaves', task_hash) or '').strip().lower().startswith('y')
             return task
         else:
@@ -517,9 +517,6 @@ End your response with:
             )
             # survival plays: the offered action this Do uses, by its listed name (drink@Spring3)
             act.affordance = (hash_utils.find('affordance', hash_string) or '').strip() or None
-            # does the character leave the scene with this act? its writer says (sim/stage.py presence)
-            act.leaves = self.leaving_party(hash_utils.find('leaves', hash_string))
-            act.leaves_to = self._leave_to
             return act
         else:
             print(f"Invalid actionable Hash: {hash_string}")
@@ -1093,8 +1090,7 @@ End response with:
 
     def move(self, where, reason='', alone=False):
         """Walk somewhere: a named place, a person, or a compass direction. Scene partners
-        standing with the character come along, unless the act or its reason says it goes alone
-        (stage.walk). Returns the words for the audience, or None when `where` names nowhere."""
+        standing with the character come along if they say so (stage.walk). Returns the words for the audience, or None when `where` names nowhere."""
         where = re.sub(r'^(?:move|go|walk)s?\s+(?:to\s+)?', '', (where or '').strip(), flags=re.I)
         where = re.sub(r'^towards?\s+', '', where).strip()
         if not world.on(self) or not where:
@@ -1137,7 +1133,57 @@ End response with:
         if line:
             await asyncio.sleep(0)
 
-    def _walk_after(self, act, reason, alone=False):
+    def _do_beside(self, given):
+        """Do and show what is done beside a line: given.found, as the world ruled it."""
+        from sim import resolver
+        settled = resolver.apply(self.context, self, given)
+        if settled:   # the world's own sentences (what a written thing says, what a world action gave): the doer's to know
+            self.add_perceptual_input(re.sub(survival.BODY_NOTE, '', settled).strip(), percept=False, mode='internal')
+        seen = stage.unnamed(self.name, given.found['page'])
+        if seen:
+            self.context.add_event(f'{self.name} {seen}', doer=self)
+            self.context.to_page(self.name, seen)
+
+    def _deed_refused(self, deed, why):
+        """A deed meant beside a line cannot be done here: kept, and its actor told."""
+        trace.event('deed_refused', character=self.name, deed=deed[:300], why=[why], label=None, again=False, with_line=True)
+        record.refused(self.context, self, deed, why, chosen=True)
+        self.add_perceptual_input(f"You meant to: {deed}. It cannot be done here: {why}.", percept=False, mode='internal')
+
+    def _go(self, act, found, reason):
+        """Where an act takes its doer once it is played: where the world ruled that it goes
+        (resolver.goes), else the walk its actor gave after it. A place on the map is walked to,
+        with those who come (stage.walk, which takes out of the scene whoever leaves others
+        behind). Anywhere else is out of the scene, with those asked along who say they go."""
+        from sim import resolver
+        going = resolver.goes(self.context, self, found) if found else None
+        if going is None:
+            return self._walk_after(act, reason)
+        asked, place, words, back = going
+        if place is not None and back is None and world.on(self) and not stage.remote(self):
+            act.then_move = place.id
+            return self._walk_after(act, reason)
+        act.then_move = ''
+        scene = self.context.current_scene
+        if scene is None:
+            return
+        party = [c for c in asked if stage.goes_along(c, self, words or 'somewhere else')]
+        back = self.context.simulation_time + timedelta(minutes=back) if back is not None else None
+        others = [c for c in self.context.actors + self.context.extras + self.context.npcs
+                  if c is not self and getattr(c, 'current_scene', None) is scene and not stage.off_stage(c)]
+        if others and all(c in party for c in others) and place is not None and world.on(self):
+            act.then_move = place.id   # an errand all of them go on is a walk: the scene goes with them
+            return self._walk_after(act, reason)
+        gone = ('leaves' if not party else f"leaves with {', '.join(c.name for c in party)}") + (f", for {stage.plain(self.context, 'x ' + words)[2:]}." if words else '.')
+        with self.context.committing('leave', self):
+            self.context.to_page(self.name, gone, transcript=False)
+            self.context.add_event(f'{self.name} {gone}')   # for the next scene's set-up: who went, and with whom
+            # one errand, whoever goes along on it: the deed as its actor wrote it, ruled once, when they are back
+            away = {'back': back, 'errand': getattr(act, 'deed', '') or act.action, 'who': self, 'party': [self] + party, 'since': self.context.simulation_time} if back is not None else None
+            for c in [self] + party:
+                stage.leave(c, [x for x in [self] + party if x is not c], told=True, to=words, away=away)
+
+    def _walk_after(self, act, reason):
         """The walk an act ends in, when its actor gave one after the line or the deed ('Come on,
         water runs downhill', and goes): its own event, told as any walk is."""
         place = (getattr(act, 'then_move', '') or '').strip()
@@ -1146,7 +1192,7 @@ End response with:
         act.then_move = ''
         with self.context.committing('walk', self):
             try:
-                line = self.move(place, reason, alone=alone)
+                line = self.move(place, reason)
             except Exception as e:
                 logger.error(f'{self.name} move failure: {e}\n{traceback.format_exc()}')
                 line = None
@@ -1177,11 +1223,14 @@ End response with:
                 kind = 'standing' if significance == 'STANDING' else kind   # 'stay here', rated a rule to keep
             # kept, of every kind, once: a promise to do a thing now that the scene did not take up as a
             # beat is still an agreement ('a page in his best hand' was struck from the next set-up
-            # as never promised), and one said again is the same promise (one was kept three times)
+            # as never promised)
             book = ledger.of(self.context)
-            if what and not any(k['who'].lower() == (who or self.name).lower() and k['what'].lower() == what.lower() for k in book.promised):
-                book.promised.append({'who': who or self.name, 'to': [h.name for h in self.hearers() if h is not self],
-                                      'what': what, 'kind': kind or 'later', 'event': (book.open or [None])[-1]})
+            # (the world is shown the open ones and says which are new: sim/resolver.py)
+            if p.get('replaces'):
+                record.close_promise(self.context, p['replaces'], 'changed', by=self.name)
+            if what:
+                book.promised.append({'n': len(book.promised) + 1, 'who': who or self.name, 'to': [h.name for h in self.hearers() if h is not self],
+                                      'what': what, 'kind': kind or 'later', 'closed': None, 'event': (book.open or [None])[-1]})
             trace.event('promise', character=self.name, who=who, what=what, when=kind, placed=placed)
 
     async def acts(self, act:Act, target: Character, act_mode: str, act_arg: str='', reason: str='', source: Task=None):
@@ -1189,11 +1238,12 @@ End response with:
         when it is over, however it ends: an act that fails part-way leaves no event open for
         what comes after to be put down to."""
         opened = self.context.events_open()
-        self.walk_stayed, self.walk_asked = [], []   # who was asked along in this act, and who stayed (stage.goes_along)
         try:
             return await self._acts(act, target, act_mode, act_arg, reason, source)
         finally:
             self.context.close_events(opened)
+            if self.context.current_scene is not None:
+                await self.context.come_back()
 
     async def _acts(self, act:Act, target: Character, act_mode: str, act_arg: str='', reason: str='', source: Task=None):
         """Execute an action and record results"""
@@ -1219,41 +1269,14 @@ End response with:
             
         if self.context.current_scene is not None and stage.off_stage(self):
             trace.inconsistency('who is in the scene', {'the stage': f'{self.name} has left', 'the scene': f'{self.name} acts'}, used='the scene', character=self.name, deed=str(act_arg)[:200])
-        marked = getattr(act, 'leaves', None)
-        leaving = bool(marked) and self.context.current_scene is not None
-        if leaving and not self.context.exit_allowed(self, act):
-            trace.inconsistency('going out of the scene', {'the act': record.left_words(marked), 'the rule that holds an exit': 'stays'}, used='the rule that holds an exit',
-                                calls=('generate_dialog_turn', 'Character.generate_acts', 'stage.resolve_deed'), character=self.name, deed=(getattr(act, 'deed', '') or str(act_arg))[:200])
-            act.leaves, leaving = None, False   # the line or deed is played; the scene goes on
-        if leaving and act_mode != 'Move' and (getattr(act, 'then_move', '') or '').strip() and isinstance(act.leaves, list):
-            # a line or deed that ends in a walk the whole cast takes together: as with a Move
-            # (below), the scene goes with them and nobody has left it
-            on_stage = [c for c in self.context.actors + self.context.extras + self.context.npcs
-                        if c is not self and getattr(c, 'current_scene', None) is self.context.current_scene
-                        and not stage.off_stage(c)]
-            if all(c in act.leaves for c in on_stage):
-                leaving = False
         if act_mode == 'Move':
             line = None
-            if leaving and isinstance(act.leaves, list):
-                # the whole cast walking off together has not left the scene: the scene goes with
-                # them ('leaves for the spring with Joe' ended a scene on its first act)
-                on_stage = [c for c in self.context.actors + self.context.extras + self.context.npcs
-                            if c is not self and getattr(c, 'current_scene', None) is self.context.current_scene
-                            and not stage.off_stage(c)]
-                if all(c in act.leaves for c in on_stage):
-                    leaving = False
             with self.context.committing('walk', self):   # the walk, who goes along, and the line that tells it
                 try:
-                    # with the others, unless the mover leaves them: then it goes alone, and is gone
-                    # (this compared a bool with 'alone': nobody ever went alone, and Samantha
-                    # 'left for the berries with Joe' while leaving him behind)
-                    line = self.move(act_arg, reason, alone=leaving and act.leaves == 'alone')
+                    # with those of the others who say they go; where someone stays, the mover has left them (stage.walk)
+                    line = self.move(act_arg, reason)
                 except Exception as e:
                     logger.error(f'{self.name} move failure: {e}\n{traceback.format_exc()}')
-                if leaving and line is not None:
-                    line = re.sub(r'^walks to ', 'leaves for ', line) if line else 'leaves.'
-                    self._leave_with(act, told=bool(line))   # the line is recorded just below
                 if line:
                     self.look(act_mode, act_arg, reason)
                     saw = getattr(self, 'walk_witnesses', None) or [self]
@@ -1281,9 +1304,7 @@ End response with:
                 was = act.mode
                 act.mode, act.resolved = 'Do', None
                 record.judge(self.context, self, act)
-                if getattr(act, 'found', None):
-                    leaving = bool(getattr(act, 'leaves', False)) and self.context.current_scene is not None
-                else:
+                if not getattr(act, 'found', None):
                     act.mode, act.resolved, act.found = was, survival.PASSING, None
 
         # Handle world interaction
@@ -1359,11 +1380,6 @@ End response with:
             # what others present can see happen (they used to get the action text only)
             # what the world settled and the narration it admitted (sim/record.py); it was an
             # LLM's summary of unchecked narration, which is how a pile of berries became an event
-            if leaving and not self.attempt_only:
-                # the deed has told it (its event follows); those it leaves with go too, as with a
-                # walk or a parting line (a deed marked 'leaves with Joe' took its doer out alone,
-                # and the next scene had to bring her back to him)
-                self._leave_with(act, told=True)
             visible_result = stage.stage_line(self.name, '', result)
             self.visible_result = visible_result
             aimed_at = self._first_character(target, act)
@@ -1374,7 +1390,7 @@ End response with:
                                    and aimed_at is not self and not stage.off_stage(aimed_at) else [], lasting=kept)
             self.context.close_event(deed_event)
             if not self.attempt_only:
-                self._walk_after(act, reason, alone=leaving and act.leaves == 'alone')
+                self._go(act, found, reason)
 
         elif act_mode == 'Look':
             percept = self.look(act_mode, act_arg=act_arg,reason=reason)
@@ -1419,17 +1435,16 @@ End response with:
             # (Such lines went out whole, quotes and all, as speech.) The colon and the quotation
             # marks say which part is which.
             staged = re.match(r'^\s*([^"“”]{6,}?):\s*["“](.+?)["”]?\s*$', act_arg or '', re.S)
-            # what the speaker does as it speaks (the actor's #do beside its #say, a reply's <does>):
-            # one act with the line, resolved with it in one call and shown before the words
+            # what the speaker does as it speaks (the actor's #do beside its #say, a reply's <does>) is
+            # a deed: ruled first, and shown before the words, which are then said in a world where it
+            # has or has not been done (a reply's is ruled before its line is even written:
+            # generate_dialog_turn)
             resolving = getattr(self, 'body', None) is not None and bool(survival.config(self.context))
             deed = ' '.join((getattr(act, 'deed', '') or '').split()) if resolving else ''
             if staged:
                 business = stage.unnamed(self.name, staged.group(1).strip()).rstrip('.,;')
                 act_arg = staged.group(2)
-                # what the speaker does while speaking is a deed like any other: judged, and done
-                # in the world or not shown (it was shown and recorded unjudged)
                 if resolving:
-                    # the deed said beside the line: resolved with it, below (sim/resolver.py)
                     deed, parts = deed or f'{self.name} {business}', True
                 else:   # a world with no mechanics: shown as written
                     parts = True
@@ -1437,43 +1452,32 @@ End response with:
                     self.context.to_page(self.name, business)
                 trace.event('say_staged', character=self.name, business=business, done=bool(parts))
             act_arg = act_arg.strip().strip('"“”').strip()   # the words, not the words in quotes
-            # A line is held to what its speaker cannot be mistaken about (its hands, its body,
-            # what it is doing, where it is, the hour) before anyone hears it, unless the
-            # character means it as a lie (sim/record.py speech). What is heard, remembered and
-            # answered is the line as it is finally said.
+            done = None
+            if deed:
+                given = Act(mode='Do', action=deed, actors=[self], reason='', duration=1, source=None, target=[])
+                given.found = getattr(act, 'found', None) or resolver.resolve(self.context, self, given)
+                if given.found['can']:
+                    done = given.found
+                    self._do_beside(given)
+                else:
+                    # it cannot be done here: the words are still said; the actor is told why, and it
+                    # counts against the beat as any refused deed does
+                    self._deed_refused(deed, given.found['why'])
+            # The words are the character's own and stand as said (sim/record.py speech): what they
+            # do, tell and promise is the world's to say. What is meant as a lie does none of it.
             meant_as_lie = bool(re.search(r'\(\s*lie\s*\)', act_arg, re.I))
             act_arg = re.sub(r'\s*\(\s*lie\s*\)\s*', ' ', act_arg, flags=re.I).strip()
-            handed = None
             self.said = None
-            if meant_as_lie and not deed:
+            if meant_as_lie:
                 trace.event('speech_check', character=self.name, outcome='lie', claims=[], before=act_arg)
             else:
-                # (a lie told with a deed is still resolved, for the deed: its words stand as the liar wrote them)
-                checked, handed = record.speech(self.context, self, act_arg, self._first_character(target, act), deed=deed)
-                act_arg = act_arg if meant_as_lie else checked
+                act_arg = record.speech(self.context, self, act_arg, self._first_character(target, act))
             act.action = act_arg
             said, self.said = getattr(self, 'said', None), None
-            if said is not None and bool(said.get('went')) != bool(marked) and self.context.current_scene is not None:
-                trace.inconsistency('going out of the scene', {"the actor's mark": record.left_words(marked), "the world's ruling": f"goes: {said['went']['goes']}" if said.get('went') else 'stays'},
-                                    used="the actor's mark", calls=('generate_dialog_turn', 'Character.generate_acts', 'stage.resolve_say'), character=self.name, deed=deed[:200], words=act_arg[:200])
-            if said is not None and deed and said.get('deed_refused'):
-                # the deed cannot be done here: the words are still said; the actor is told why,
-                # and it counts against the beat as any refused deed does
-                trace.event('deed_refused', character=self.name, deed=deed[:300], why=[said['deed_refused']], label=None, again=False, with_line=True)
-                record.refused(self.context, self, deed, said['deed_refused'], chosen=True)
-                self.add_perceptual_input(f"You meant to: {deed}. It cannot be done here: {said['deed_refused']}.", percept=False, mode='internal')
-            if said is not None and (said['effects'] or said['page']):
-                # what is done with the words (a deed beside them, or a thing the words themselves
-                # hand over), shown before them
-                given = Act(mode='Do', action=deed or act_arg, actors=[self], reason='', duration=1, source=None, target=[])
+            if said is not None and said['effects']:   # a thing the words themselves hand over, a promise let go
+                given = Act(mode='Do', action=act_arg, actors=[self], reason='', duration=1, source=None, target=[])
                 given.found = said
-                settled = resolver.apply(self.context, self, given)
-                if settled:   # the world's own sentences (what a written thing says, what a world action gave): the doer's to know
-                    self.add_perceptual_input(re.sub(survival.BODY_NOTE, '', settled).strip(), percept=False, mode='internal')
-                seen = stage.unnamed(self.name, said['page'])
-                if seen:
-                    self.context.add_event(f'{self.name} {seen}', doer=self)
-                    self.context.to_page(self.name, seen)
+                self._do_beside(given)
             self.show += f"{act_arg}'"
             elevenlabs_params = self.speech_stylizer.voice_params(target)   # the line is spoken as written
             #print(f"Queueing message for {self.name}: {act_arg}")  # Debug
@@ -1484,13 +1488,12 @@ End response with:
             if said is not None:
                 # what the line was found to tell and promise (record.speech, sim/resolver.py):
                 # part of the line's own event
-                handed = None
                 resolver.tell(self.context, self, self.hearers(), said['tells'])
                 if said['retold']:
                     trace.event('retold', character=self.name, words=said['retold'][:200])
                 self._promised(said['promises'], self._first_character(target, act))
             self.context.close_event(line_event)
-            self._walk_after(act, reason, alone=leaving and act.leaves == 'alone')
+            self._go(act, done, reason)
             content = re.sub(r'\.\.\..*?\.\.\.', '', act_arg)
             if not target and act.target and isinstance(act.target, list):
                 target=act.target[0]
@@ -1503,18 +1506,8 @@ End response with:
                     target = target[0]
             elif not target and act.target and isinstance(act.target, Character):
                 target = act.target
-            if leaving:
-                # a parting line: the others hear it, the speaker goes, and nobody answers the door
-                party = self._going_along(act)   # those who do go, each having said so
-                to = getattr(act, 'leaves_to', None)
-                gone = ('leaves' if not party else f"leaves with {', '.join(c.name for c in party)}") + (f', for {to}.' if to else '.')
-                with self.context.committing('leave', self):
-                    self.context.to_page(self.name, gone, transcript=False)
-                    self.context.add_event(f'{self.name} {gone}')   # for the next scene's set-up: who went, and with whom
-                    self._leave_with(act, told=True)
-                target = None
-            elif target is not None and isinstance(target, Character) and (stage.off_stage(target) or stage.not_in_scene(target)):
-                target = None   # said to someone who has gone, or who is not in this scene: nobody hears it
+            if target is not None and isinstance(target, Character) and (stage.off_stage(self) or stage.off_stage(target) or stage.not_in_scene(target)):
+                target = None   # the speaker has gone with these words, or the one spoken to has, or is not in this scene: nobody answers
             # open dialog
             if target:
                 if not self.actor_models.get_actor_model(target.name, create_if_missing=True).dialog.active:
@@ -2198,7 +2191,8 @@ The question: after what is already done and said, what one act now moves {{$nam
 
 {{$what_an_act_is}}
 - do: a physical act, in the third person and present tense, as the audience sees it ('{{$name}} hands her the cup'). It carries no words (those go in say). {{$do_rule}}
-{{$both_rule}}- move: walk to a place or person by name (a name under 'You could do here', or a character's). Those with {{$name}} come along unless {{$name}} goes alone.
+- Going out of the scene is a deed, or a move when it is to a place listed below: say where to, whom {{$name}} asks along, if anyone, and, if {{$name}} means to come back, after how long. While away {{$name}} has no part in this scene, so {{$name}} goes only when going is what {{$name}} now does, and not for a thing to be done later.
+{{$both_rule}}- move: walk to a place or person by name (a name under 'You could do here', or a character's). Those with {{$name}} each say whether they come; one who stays is left behind, and {{$name}} is then out of the scene.
 - look: look at a person here, a thing here or held, or a place in sight, by its name; or look around. It shows what can be seen of it from where {{$name}} stands.
 {{$think_rule}}
 Truth: {{$name}} speaks and acts only from what {{$name}} has seen, been told or can reasonably guess, and says a guess as a guess. 'Your body' is the truth of {{$name}}'s needs and what {{$name}} holds. A deliberate lie or bluff about oneself ends with the mark (lie), which is not shown. Speak as a person of this world: minutes and paces, ordinary names ('the spring', not 'Spring2'), nothing of a game.
@@ -2211,7 +2205,6 @@ Respond with one act, in this form, closed by ## on a line of its own. {{$give}}
 #look the name of what is looked at, or the word around
 {{$think_line}}#target the character(s) spoken to, acted on or walked to, comma separated; omit if none
 #duration minutes
-#leaves no, alone, or with <names>. Whether with this act your character goes out of the scene: alone when it walks out on the others or goes off by itself; with and the names of those who go with it (comma separated) when they go off together ("follow me", "lead the way" and they come); no otherwise: for moving about the place, and for going to fetch, gather or look at something as part of what your character is doing here. Leaving alone ends your character's part in the scene. When it leaves, add where to: "with Joe, to the trail northwest".
 ##
 
 {{$examples}}
@@ -2238,7 +2231,7 @@ Respond only with the one act.
             forms = {'what_an_act_is': f'What an act is: {name} does something; or instead walks somewhere, or looks.',
                      'both_rule': '', 'think_rule': '', 'say_line': '', 'think_line': '',
                      'give': 'Give #do; or else one of #move, #look',
-                     'examples': "An example, from another play:\n#do Mirela hands her cup to Tomas.\n#target Tomas\n#duration 1\n#leaves no\n##"}
+                     'examples': "An example, from another play:\n#do Mirela hands her cup to Tomas.\n#target Tomas\n#duration 1\n##"}
         else:
             forms = {'what_an_act_is': (f"What an act is: {name} says something, or does something, or does both at once (a line, and what the hands or body do as it is said). "
                                         f"Or, instead of either, {name} walks somewhere, looks, or thinks.\n"
@@ -2252,8 +2245,8 @@ Respond only with the one act.
                      'say_line': f'#say the words {name} speaks, {stage.say_limit(self)}; omit if {name} says nothing\n',
                      'think_line': '#think the thought\n',
                      'give': f'Give #say, or #do, or both, with #move after them when {name} then walks off; or else one of #move, #look, #think and nothing with it',
-                     'examples': ("Two examples, from another play. Words alone:\n#say You drank the last of it. Where's mine?\n#target Tomas\n#duration 1\n#leaves no\n##\n"
-                                  "A line with the deed it goes with:\n#say Then take mine. I'm not thirsty.\n#do Mirela hands her cup to Tomas.\n#target Tomas\n#duration 1\n#leaves no\n##")}
+                     'examples': ("Two examples, from another play. Words alone:\n#say You drank the last of it. Where's mine?\n#target Tomas\n#duration 1\n##\n"
+                                  "A line with the deed it goes with:\n#say Then take mine. I'm not thirsty.\n#do Mirela hands her cup to Tomas.\n#target Tomas\n#duration 1\n##")}
 
         if not goal:
             goal = self.focus_goal
@@ -2511,9 +2504,8 @@ If you can derive nothing new of significance wrt thought, respond with 'None'.
             self._talk_carried = was.turn_count + getattr(was, 'carried', 0)   # the talk goes on: its lines so far go with it
             self._end_talk(from_actor)
         action = Act(mode='Say', action=text, actors=[self, to], reason=reason or '', duration=1, source=response_source, target=[to])
-        action.leaves = getattr(self, '_reply_leaves', None)
-        action.leaves_to = getattr(self, '_reply_leaves_to', None)
         action.deed, self._reply_does = getattr(self, '_reply_does', '') or '', ''
+        action.found, self._reply_found = getattr(self, '_reply_found', None), None   # as the world has ruled it already
         await self.act_on_action(action, response_source)
         if self.focus_action == action:
             self.focus_action = None
@@ -2652,7 +2644,7 @@ Does {{$name}} cut in now, before {{$b}} answers? Respond with these lines only:
         if not (hash_utils.find('cut_in', reply) or '').strip().lower().startswith('y') or not line:
             return ''
         to = from_actor if (hash_utils.find('to', reply) or '').strip().lower().startswith(from_actor.name.lower()) else self
-        line = record.speech(self.context, speaker, line, to)[0] or line
+        line = record.speech(self.context, speaker, line, to) or line
         speaker._cut_ins = (scene, (getattr(speaker, '_cut_ins', (None, 0, 0))[1] if getattr(speaker, '_cut_ins', (None,))[0] is scene else 0) + 1, now)
         with self.context.committing('line', speaker):
             self.context.to_page(speaker.name, f"'{line}'", kind='speech', transcript=False,
@@ -2754,7 +2746,7 @@ The question: what does {{$name}} say back, now?
 - Answer what was said: do not open by saying its words back as a question ("A trap?"), and do not take on its way of talking. {{$name}} speaks in {{$name}}'s own voice ('How you speak').
 - Words belong to their speaker: a name or nickname that someone else uses is theirs, not {{$name}}'s.
 - No slogans, paired contrasts or flourishes: say it the way {{$name}} would across a table. Do not name what you two are to each other or what the moment means; ask, refuse, offer or tease, and let that show it. Let the emotional state colour the line without announcing it.
-- The line is words only: no actions, gestures or body language in it. Words do nothing physical, and nothing is said as done that has not been done. A turn in a talk is nearly always words alone. Only if {{$name}}, as the words are said, really changes something (hands a thing over, takes it, eats, drinks, picks a thing up or puts it down, sits down or gets up) is that written, in <does>, and it is then really done. A look, a nod, a pause, a turn of the head, a stance, a step closer, hands that fidget are not written anywhere.
+- The line is words only: no actions, gestures or body language in it. Words do nothing physical, and nothing is said as done that has not been done. A turn in a talk is nearly always words alone. Only if {{$name}}, as the words are said, really changes something (hands a thing over, takes it, eats, drinks, picks a thing up or puts it down, sits down or gets up, goes out) is that written, in <does>, and it is then really done. When {{$name}} goes out, <does> says where to and, if {{$name}} means to come back, after how long; while away {{$name}} has no part in this scene. A look, a nod, a pause, a turn of the head, a stance, a step closer, hands that fidget are not written anywhere.
 - Truth: {{$name}} speaks only from what {{$name}} has seen, been told or can reasonably guess, and says a guess as a guess. 'Your body' is the truth of {{$name}}'s needs and what {{$name}} holds. A deliberate lie or bluff about oneself ends with the mark (lie), which is not shown. Speak as a person of this world: minutes and paces, ordinary names ('the spring', not 'Spring2'), nothing of a game.
 - Do not reuse the phrases, images or sentence shapes of the talk so far.
 - What {{$name}} has already asked and been answered is not asked again in other words: {{$name}} acts on the answer, doubts it aloud once, raises the price, concedes, or lets it go for now.
@@ -2763,10 +2755,9 @@ The question: what does {{$name}} say back, now?
 {{$to_rule}}
 Respond with this XML only:
 <response>the words {{$name}} says, and nothing else</response>
-{{$to_field}}<does>leave empty, unless {{$name}} really changes something as the words are said: then what, in the third person, 12 words at most</does>
+{{$to_field}}<does>leave empty, unless {{$name}} really changes something as the words are said: then what, in the third person, 15 words at most</does>
 <reason>4-6 words: why {{$name}} says it</reason>
 <tried>{{$name}} to itself, in place of what is under 'What you have tried so far': the moves {{$name}} has now made on the matter in hand with {{$other}}, counting this one, how each was met, and what holding to it has cost so far; 35 words at most</tried>
-<leaves>no, alone, or with <names>: whether with these words {{$name}} goes out of the scene, alone (walks out on the others) or with those named who go with it ("follow me" and they come); no otherwise. When it leaves, add where to: "with Joe, to the trail northwest"</leaves>
 End your response with:
 </end>
 """
@@ -2793,7 +2784,14 @@ End your response with:
         # who else hears the answer and may be the one it is said to
         third = [] if self is from_actor else [c for c in self.hearers(from_actor) if c is not self]
         others = ' or '.join(c.name for c in third)
-        answer_xml = self.llm.ask({
+        # What is so and the character does not know is the actor's to know, so that what it has the
+        # character try can work here. Only where the words are found by another (split): an actor who
+        # writes the line itself would let it slip.
+        hidden = record.hidden_from(self) if split and getattr(self, 'body', None) is not None else ''
+        if hidden:
+            hidden = (f"For you, the actor, and not for {self.name}, who knows none of it, acts as one who does not, and is never hinted to about it, "
+                      f"nor is the performer:\n{hidden}")
+        inputs = lambda: {
             'speaker': speaker,
             # the actor's own account of its moves with this person, which it rewrites with each turn (docs/performance-model.md)
             'other': other_name, 'tried': self.tried_with.get(other_name) or 'Nothing yet: this is your first move on it.',
@@ -2812,26 +2810,42 @@ End your response with:
             'relationship': self.actor_models.get_actor_model(from_actor.name).get_relationship(),
             # own view of the scene only: the full scene JSON revealed the other character's goal
             "scene": f"\n{scene_notes}\n" if scene_notes else '',
-            "here_and_now": self.physical_context(),
+            "here_and_now": self.physical_context() + (f"\n{hidden}" if hidden else ''),
             'also_here': self.ALSO_HERE.format(others=others, speaker=speaker) if others else '',
             'to_rule': self.TO_RULE.format(name=self.name, others=others, speaker=speaker) if others else '',
             'to_field': self.TO_FIELD.format(others=others, speaker=speaker) if others else '',
-            }, prompt, tag='generate_dialog_turn', temp=0.8, stops=['</end>'], max_tokens=400 if split else 300)
+            }
+        # The actor says what its character does; the world rules on that; and the words are found
+        # knowing what came of it. Where the world does not let it be done the actor is told (its
+        # notes have it: record.refusals_note) and answers once more.
+        ruling = getattr(self, 'body', None) is not None and bool(survival.config(self.context)) and from_actor.name != 'Viewer'
+        self._reply_found, does = None, ''
+        for attempt in range(2):
+            answer_xml = self.llm.ask(inputs(), prompt, tag='generate_dialog_turn', temp=0.8, stops=['</end>'], max_tokens=400 if split else 300)
+            does = ' '.join((xml.find('<does>', answer_xml) or '').split()).strip(' .')
+            does = '' if does.lower() in ('', 'empty', 'leave empty', 'none', 'nothing', 'no') else does
+            if not does or not ruling:
+                break
+            deed = Act(mode='Do', action=does, actors=[self], reason='', duration=1, source=None, target=[])
+            deed.found = resolver.resolve(self.context, self, deed)
+            if deed.found['can']:
+                self._reply_found = deed.found
+                break
+            with self.context.committing('refused', self):
+                self._deed_refused(does, deed.found['why'])
+            does = ''
         if split:
             named = ' '.join((xml.find('<to>', answer_xml) or '').split()).strip(' .').lower()
-            response = self.say_brief(answer_xml, from_actor, message, stage.say_limit(self), to=next((c for c in third if c.name.lower() == named), None))
+            response = self.say_brief(answer_xml, from_actor, message, stage.say_limit(self), done=self._reply_found['page'] if self._reply_found else does, to=next((c for c in third if c.name.lower() == named), None))
         else:
             response = xml.find('<response>', answer_xml)
         # The line ends where anything that is not the line begins. (One model closed its
         # response with the reason's tag, and 'Polite deferral, no commitment yet' was spoken
         # aloud three times in a scene.)
         if response:
-            response = re.split(r'</?\s*(?:reason|response|leaves|does)\s*>', response, maxsplit=1, flags=re.I)[0].strip()
+            response = re.split(r'</?\s*(?:reason|response|does)\s*>', response, maxsplit=1, flags=re.I)[0].strip()
         # what the speaker does as it speaks, played with the line as one act (Character.acts)
-        does = ' '.join((xml.find('<does>', answer_xml) or '').split()).strip(' .')
-        self._reply_does = '' if does.lower() in ('', 'empty', 'leave empty', 'none', 'nothing', 'no') else does
-        self._reply_leaves = self.leaving_party(xml.find('<leaves>', answer_xml))
-        self._reply_leaves_to = self._leave_to
+        self._reply_does = does
         named = ' '.join((xml.find('<to>', answer_xml) or '').split()).strip(' .').lower()
         self._reply_to = next((c for c in third if c.name.lower() == named), None)
         if response is None:
@@ -2916,14 +2930,14 @@ What is on your mind as you speak, if it wants to come in: {mind}{does}
 
 Reply with the words {name} says and nothing else."""
 
-    def say_brief(self, answer_xml, from_actor, message, limit, to=None):
-        """The character's words for what the actor has decided the turn is to do; None when there was no brief or no line."""
+    def say_brief(self, answer_xml, from_actor, message, limit, done='', to=None):
+        """The character's words for what the actor has decided the turn is to do; None when there was no brief or no line.
+        done: what it does as it speaks, as the world has ruled it."""
         field = lambda tag: ' '.join((xml.find(tag, answer_xml) or '').split())
         do = field('<do>')
         if not do:
             return None
-        does = field('<does>').strip(' .')
-        does = '' if does.lower() in ('', 'empty', 'leave empty', 'none', 'nothing', 'no') else f'\nWhat you do as you speak (it is shown; do not say it): {does}'
+        does = f'\nWhat you do as you speak (it is shown; do not say it): {done}' if done else ''
         to = to or from_actor
         body = getattr(self, 'body', None)
         voice = self.speech_stylizer.voice_line() if getattr(self, 'speech_stylizer', None) is not None else ''
@@ -3328,56 +3342,6 @@ End your response with:
         return '\n'.join(filter(None, [f"What this act is about: {frame['focus']}" if frame.get('focus') else '',
                                        f"What rides on it: {frame['stakes']}" if frame.get('stakes') else '',
                                        f"Your part in it: {role}" if role else '']))
-
-    def leaving_party(self, field):
-        """The #leaves field of an act or line: None (stays), 'alone', or the characters who go with
-        it. (A yes/no field marked 'follow me' and 'lead the way' as walking out: each left the
-        scene by itself and the pair were never seen to go together.)"""
-        raw = ' '.join((field or '').strip().split())
-        # where it goes, when it says ('with Joe, to the trail northwest'): kept for the exit and the
-        # next scene's set-up (a leave kept no destination, and the next scene was set back at the
-        # hut they had walked out of). It follows a comma or semicolon ('with Joe to look for water'
-        # names no place), and keeps its case ('Spring2'). The caller puts it on the act (leaves_to):
-        # kept here alone, the second of two alternative acts overwrote the first one's.
-        dest = re.search(r'\s*[;,]\s*(?:to|toward|towards|for)\s+', raw, re.I)
-        to = raw[dest.end():] if dest else ''
-        value = (raw[:dest.start()] if dest else raw).lower()
-        self._leave_to = to.strip(' .;,"\'') or None
-        if not value or value.startswith('no'):
-            self._leave_to = None
-            return None
-        if not value.startswith('with'):
-            return 'alone'
-        here = [c for c in self.context.actors + self.context.extras + self.context.npcs
-                if c is not self and getattr(c, 'current_scene', None) is self.context.current_scene
-                and not stage.off_stage(c)]
-        names = {n.strip() for n in re.split(r',|\band\b', value[4:])}
-        party = [c for c in here if c.name.lower() in names]
-        return party or 'alone'
-
-    def _going_along(self, act):
-        """Those of the ones this act names as leaving with its doer who do go. Each says for
-        itself, once in an act, where a walk has not asked it already (stage.goes_along): asked
-        only on a walk to a named place, Joe was still taken 'for the northwest' unasked. Whoever
-        stays has not left."""
-        party = act.leaves if isinstance(getattr(act, 'leaves', None), list) else []
-        to = getattr(act, 'leaves_to', None)
-        for other in party:
-            if other not in (getattr(self, 'walk_asked', None) or []):
-                self.walk_asked = list(getattr(self, 'walk_asked', None) or []) + [other]
-                if not stage.goes_along(other, self, to or 'somewhere else'):
-                    self.walk_stayed = list(getattr(self, 'walk_stayed', None) or []) + [other]
-        return [c for c in party if c not in (getattr(self, 'walk_stayed', None) or [])]
-
-    def _leave_with(self, act, told=False):
-        """Leave the scene, and the ones going along leave with it. told: the departure, with
-        who went along, is already in the scene's record."""
-        party = self._going_along(act)
-        to = getattr(act, 'leaves_to', None)
-        stage.leave(self, party, told=told, to=to)
-        for other in party:
-            if stage.leave(other, [self] + party, told=told, to=to):
-                trace.event('leaves_with', character=other.name, led_by=self.name)
 
     def does_not_know(self):
         """What this character has still to find out: the director's list for the scene, and the

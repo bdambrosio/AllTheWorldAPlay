@@ -1,5 +1,7 @@
 # Physical things and deeds: review and design proposal
 
+> **Where this stands (2026-12-16).** History of the physical world's design. Of it, section 10 ("one way in, one way out") and "Space" describe the engine, except for what they say of catalogues, listed ways, rules and hourly dangers: the action tables are gone (`world-facts-design.md`, `dangers-design.md`). A deed is now ruled before its line is spoken, and lines are not corrected (`who-decides-what.md`).
+
 2026-11-19. Research only: no engine code was changed for this. Tests are replays of recorded
 prompts; scripts and outputs are in `logs/review-20261119/physical/`. Nothing here has been
 played. Code references are to commit `a546d6e`.

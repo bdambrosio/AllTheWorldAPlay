@@ -1,6 +1,8 @@
 # The director: a design
 
-Draft for mark-up, 2026-11-17. No code has been written for any of this.
+> **Where this stands (2026-12-16).** A design of November, mostly not built as written. What was built is the light director of 1.7 (`sim/director.py`): before the play it writes the question, has several answers written and lets code pick one, settles a few facts and the things that show them, may bring in one person who knows a part, and picks the night's style. As a scene opens it may bring a danger on. After each act it reads what the characters have come to know. The brief before each act, the hinges, the line of reveals, the deck, the verdict and the things of Part 3 were not built. Who decides what today: `who-decides-what.md`.
+
+Draft for mark-up, 2026-11-17.
 
 Decided by Bruce, 2026-11-17 (worked into the text below):
 - The order before the play is premise and facts first, then each character's side, then the

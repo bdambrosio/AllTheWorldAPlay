@@ -41,12 +41,12 @@ Older sample replays are at [demo](https://demo.tuuyi.com), with more background
 
 **The world is the authority.** The old engine let every LLM call write freely about the world, then fed that text back to every other call as the situation. Whatever a narrator once wrote was true from then on. The new rule is that the world keeps the record and everything else is held to it.
 
-- **A world that keeps count.** Each play runs in a world (forest, farm, city, lunar base and others) that tracks bodies (thirst, hunger, fatigue, injury), what each character carries, places and what can be done at them, what has been used up, and dangers. Eating, drinking, giving, sheltering and fighting off a boar happen by rules, not by narration.
-- **What a line or a deed does is ruled before anyone sees it.** A model is given the stage as the world records it, and what the speaker has lived and been told, and rules what happens: what changes, what is refused, and what the page says. A scene's set-up is checked against the same record, and what does not stand is struck.
+- **A world that keeps count.** Each play runs in a world (forest, farm, city, lunar base and others) that tracks bodies (thirst, hunger, fatigue, injury), what each character carries, places and what can be done at them, what has been used up, and dangers. What an act does to them is ruled by a model from the world's stated facts, and kept; there is no list of permitted actions.
+- **What a line or a deed does is ruled before anyone sees it.** A model is given the stage as the world records it, and what the speaker has lived and been told, and rules what happens: what changes, what cannot be done, and what the page says. A scene's set-up is checked against the same record, and what does not stand is struck.
 - **A director, and a question.** Before each performance a director writes, from the sketch, the question the play stands on that night, and settles what is so behind it: a few facts, the things that show them, and sometimes one more person who knows a part. What the cast does about it is theirs. Every night gets a different answer, so every night is a different play.
 - **New things are made real or refused.** When a plan or the director brings in something new, it is put in the world's own terms and becomes real: an injury is in the body, a pool can be drunk from. A character's own action can produce an ordinary prop (a farmer's sickle) but cannot conjure water, a weapon or a cure. A refusal is followed through: the actor is told, bystanders see a failed try, and the page shows what happened instead of what was meant.
 - **Plans are fitted to the play as it stands.** Each scene is refitted just before it is played, to where the cast is, what time it is and what their bodies need, then checked the same way.
-- **Speech is held to what a speaker must know.** A character may be wrong about the world and may lie on purpose. It may not be mistaken about its own hands, its own body or the hour.
+- **Speech is held to what a speaker must know.** A character may be wrong about the world and may lie on purpose. If it is mistaken about its own hands, its own body or what it is doing, the actor is asked once whether it meant it. What it then says stands, and no claim is taken for fact.
 - **One continuous clock and stage.** Scenes follow one another in place and time. Walking takes time and is shown. Nobody is teleported back to a spring they left an hour ago.
 - **Drives that move with events.** What a character takes in raises or eases its drives, one appraisal per turn.
 
@@ -72,7 +72,7 @@ What is not done:
 - A set-up check sometimes strikes what the cast has in fact seen (in the *Lost* above, that anything store-bought had been found).
 - A performance cannot be continued (see above).
 - Only `lost`, `bellona`, `laTerre`, `ABetterLife` and `VaccumLine` have been run on the current code. The other plays have not.
-- Thinking is switched off on every model call for speed. A per-run switch to turn it on for chosen calls exists; whether it helps has not been measured.
+- Model calls think before they answer, except the simple mechanical ones. How much that helps has not been measured.
 - The containers and the hosted demo are from the old version.
 
 ### Running it
@@ -122,7 +122,7 @@ Then open http://localhost:3000, click Plays, pick a play, Load, and Run. Planni
 
 ### Plays and worlds
 
-Plays are short Python files in `src/plays/`: the characters, their drives, an opening situation, and the world they are in. Worlds are in `src/plays/scenarios/` and define the map, what can be done where, and what can go wrong.
+Plays are short Python files in `src/plays/`: the characters, their drives, an opening situation, and the world they are in. Worlds are in `src/plays/scenarios/` and give its places, how they lie, and the facts that hold there.
 
 ```
 S = NarrativeCharacter("Samantha", """Samantha, a healthy, dark-haired young woman in grey hiking pants and a blue pendleton shirt.

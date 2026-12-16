@@ -1,5 +1,7 @@
 # What befalls a character, and who saw it
 
+> **Where this stands (2026-12-16).** Still not built.
+
 A note (2026-11-21), not built. It replaces an earlier proposal for a "lost time" event in the engine, which was wrong in kind: lost time is one play's matter, and it belongs in that play's sketch, where it already is. What the case exposed is three general gaps in what the existing parties can do. Lost time is the example; nothing here names it in code.
 
 ## The example

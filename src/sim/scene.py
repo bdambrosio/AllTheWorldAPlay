@@ -2,8 +2,8 @@
 
 A scene was assembled from parts that did not know about each other: a schedule of tasks, each
 with an end test of its own (Character.test_termination); conversations that ended on a rating
-and a line count (Character.natural_dialog_end); exits held by a count of tasks
-(Context.exit_allowed); and a planned ending that ended nothing, and was only judged afterwards.
+and a line count (Character.natural_dialog_end); exits held by a count of tasks;
+and a planned ending that ended nothing, and was only judged afterwards.
 So a scene that had arrived went on (rubbish bins searched twice after the page had been read),
 and one that had not could empty on a spoken line.
 
@@ -29,8 +29,8 @@ The owner holds the scene's sheet and is asked, as the scene is played, where it
              a talk ends at the next line that asks nothing, and anyone may go
 
 What reads it: Context.run_scene (the beats; the scene is over), Character.clear_task_if_satisfied
-(the beat is done), Character.natural_dialog_end (the talk is over), Character.acts (a line said
-to someone is handed to converse) and Context.exit_allowed. Where the owner has nothing to say
+(the beat is done), Character.natural_dialog_end (the talk is over), and Character.acts (a line said
+to someone is handed to converse). Where the owner has nothing to say
 (no outcomes could be written, a reply that cannot be read) each of those does what it did
 before. The record of what the scene came to is still the after-scene check
 (Context.check_post_state_ambiguity); the sheet's final state is traced beside it.
@@ -64,9 +64,9 @@ Three things found in eight scenes of 2026-11-17 (logs/review-20261117) and chan
   - (after the first whole play, lost-20261117-104840) a beat already played in the talk of an
     earlier one is not begun (already_done), unless the scene has arrived short of its floor
     and is playing on: there a beat is what gives it its lines
-  - the cast walked out with an outcome still open: an exit that empties the stage waits for
-    the outcomes as well as the beats, unless the beat being played is itself the leaving
-    (Context.exit_allowed)
+  - the cast walked out with an outcome still open. (Exits were held in code for it until
+    2026-12-16, after the page had shown them: now an actor is told that the scene is not over,
+    Character.director_notes, and a deed that goes out has gone, Character._go)
 
 Off with the ablation switch 'scene_owner'. An unplanned play has no scenes and no owner.
 """

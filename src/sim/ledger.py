@@ -165,7 +165,8 @@ class Ledger:
         # 'event'}. A thing said of oneself is kept as told, and is the same for every later reader
         self.told = Kept(self, 'told')
         # what has been promised or agreed in a line, to keep or for later: {'who', 'to' [names],
-        # 'what', 'kind' ('standing' | 'later'), 'event'}. (Kept only in the trace, an agreement
+        # 'what', 'kind' ('now' | 'standing' | 'later'), 'n' (its number), 'closed' (None, or how it
+        # ended: record.close_promise), 'event'}. (Kept only in the trace, an agreement
         # made in one scene was struck from the next one's set-up as never made.)
         self.promised = Kept(self, 'promised')
         # what stands between people: {'fact', 'about' [names], 'known' [names], 'since', 'ended', 'event'}.

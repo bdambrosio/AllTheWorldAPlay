@@ -74,8 +74,8 @@ def here(character):
 # hour later (its exit was a task that had not come up, and words move nobody), or walk out in
 # a deed that changed nothing, and then be given a closing drink. And real walks, a misread
 # destination or going after a partner, took people across the map while the page kept them at
-# the table. A character now leaves a scene when the one who writes its line or deed says so
-# (the act and dialog formats ask: leaves, yes or no). Having left, it is off stage until the
+# the table. A character now leaves a scene when the world rules that its deed goes out
+# (sim/resolver.py goes) or it walks off from those who stay (walk). Having left, it is off stage until the
 # scene ends: nobody's bystander, no cut-ins, no closing business, no further tasks, and an act
 # aimed at it is sent back (sim/record.py deeds).
 def remote(character):
@@ -135,13 +135,15 @@ def not_in_scene(character):
     return scene is not None and character.name != 'Viewer' and getattr(character, 'current_scene', None) is not scene
 
 
-def leave(character, party=(), told=False, to=None):
+def leave(character, party=(), told=False, to=None, away=None):
     """`character` leaves the scene being played. The others are told; talk with it ends.
     Those of `party`, who are going with it, are not told it has left them (Kidd was told
     'Lanya has left.' as they walked out together, and reasoned from there that he was alone).
     told: the deed that takes it out is already in the scene's record ('Samantha leaves with
     Joe.'); the exit is not recorded again (wrap-ups read 'Samantha leaves with Joe. Samantha
     leaves. Joe leaves.', and the wrap-up is what each character remembers of the scene).
+    away: if it means to be here again, {'back': when, 'errand': what it went for, 'who': whose errand it is,
+    'party': all who went}, one and the same for each of them (Context.come_back).
     Returns False when there is no scene to leave or it has left already."""
     context = character.context
     scene = getattr(context, 'current_scene', None)
@@ -150,10 +152,11 @@ def leave(character, party=(), told=False, to=None):
     remaining = [c for c in context.actors + context.extras + context.npcs
                  if c is not character and getattr(c, 'current_scene', None) is scene]
     character.left_scene = scene
+    character.away, back = away, (away or {}).get('back')
     character.current_scene = None   # everything that asks 'in this scene?' now answers no
     ledger.of(context).wrote('exit')   # who is in the scene changes only as part of an event (sim/ledger.py)
     exit_ = {'time': context.simulation_time.strftime('%H:%M'), 'who': character.name,
-             'with': [c.name for c in party if c is not character], 'to': to,
+             'with': [c.name for c in party if c is not character], 'to': to, **({'back': back.strftime('%H:%M')} if back is not None else {}),
              'from': where(context, here(character)).removeprefix('at ')}
     for record in ('scene_exits', 'act_exits'):   # what the outcome check reads of who went
         if isinstance(getattr(context, record, None), list):
@@ -171,6 +174,11 @@ def leave(character, party=(), told=False, to=None):
         context.add_event(f'{character.name} leaves', doer=character, witnesses=[character] + remaining)
     trace.event('exit', character=character.name, left_behind=[c.name for c in remaining])
     return True
+
+
+def away(character):
+    """Has this character gone out of the scene being played, meaning to be back in it? What `leave` was given of it, or None."""
+    return getattr(character, 'away', None) if off_stage(character) else None
 
 
 def clock(context, date=False):
@@ -394,9 +402,6 @@ def walk(character, xy, place, alone=False, to=True):
     # each of those with it says for itself whether it comes (goes_along)
     party = [] if alone or step else [c for c in was_with if goes_along(c, character, place)]
     stayed = [] if alone or step else [c for c in was_with if c not in party]
-    if not (alone or step):
-        character.walk_asked = list(getattr(character, 'walk_asked', None) or []) + was_with
-        character.walk_stayed = list(getattr(character, 'walk_stayed', None) or []) + stayed
     ride = None if step else world.conveyance(context, start, xy)   # a car at hand, for a way too long to walk
     minutes = max(survival.travel(c, xy, advance_clock=False) for c in [character] + party)
     if ride is not None:

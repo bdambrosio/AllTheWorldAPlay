@@ -1,5 +1,7 @@
 # How a performance is made: director, planner, actors and the world
 
+> **Where this stands (2026-12-16).** The four parties and the two rules hold. Changed since: a line stands as its speaker said it and is never struck or rewritten; the actor is told more than its character knows, and a performer who is told less finds the words; each lead settles a private pursuit before every act; the actor's note of what it has tried is built. Who decides what today: `who-decides-what.md`.
+
 A note on the model the engine has arrived at (2026-11-21, after the resolver and world overhauls), how it compares with other ways of staging a whole play, where it is weak, and what to do about the weakest part. It sits beside `director-design.md` (what lies behind a play) and `physical-world-design.md` (what is so on the stage).
 
 ## The model
