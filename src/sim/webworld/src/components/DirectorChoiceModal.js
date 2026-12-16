@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import './DirectorChoiceModal.css';
 
-function DirectorChoiceModal({ request, onChoice, onClose }) {
+function DirectorChoiceModal({ request, onChoice }) {
   // State for new goal form
   const [newGoal, setNewGoal] = useState({
     name: '',
@@ -221,7 +221,6 @@ function DirectorChoiceModal({ request, onChoice, onClose }) {
       <div className="director-modal-content">
         <div className="director-modal-header">
           <h3>{character_name}'s {request.choice_type === 'goal' ? 'Goal' : request.choice_type === 'task' ? 'Task' : 'Action'} Choice</h3>
-          <button onClick={onClose}>×</button>
         </div>
 
         <div className="director-modal-body">
@@ -244,7 +243,6 @@ function DirectorChoiceModal({ request, onChoice, onClose }) {
                 )}
                 {option.context && (
                   <div className="option-context">
-                    <div className="signal-cluster">{option.context.signal_cluster}</div>
                     <div className="emotional-stance">
                       {option.context.emotional_stance.arousal}, {option.context.emotional_stance.tone}, {option.context.emotional_stance.orientation}
                     </div>
@@ -396,7 +394,6 @@ function DirectorChoiceModal({ request, onChoice, onClose }) {
                     <option value="Do">Do</option>
                     <option value="Move">Move</option>
                     <option value="Look">Look</option>
-                    <option value="Listen">Listen</option>
                   </select>
                 </div>
                 <div className="form-group">

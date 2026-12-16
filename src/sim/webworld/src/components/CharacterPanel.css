@@ -243,3 +243,6 @@
 .tasks-area {
   font-size: 0.9em;
 } 
+.thoughts-content {
+  white-space: pre-line;
+}

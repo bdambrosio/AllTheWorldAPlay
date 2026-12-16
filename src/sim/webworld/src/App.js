@@ -1,677 +1,481 @@
 import React, { useState, useEffect, useRef } from 'react';
 import './App.css';
 import CharacterPanel from './components/CharacterPanel';
-import ShowPanel from './components/ShowPanel';
 import WorldPanel from './components/WorldPanel';
 import DirectorChoiceModal from './components/DirectorChoiceModal';
 import ActChoiceModal from './components/ActChoiceModal';
 import SceneChoiceModal from './components/SceneChoiceModal';
 import DirectorChairModal from './components/DirectorChairModal';
+import ExplorerModal from './components/ExplorerModal';
 import TabPanel from './components/TabPanel';
 import './components/TabPanel.css';
 import config from './config';
-import { ReplayProvider, useReplay } from './contexts/ReplayContext';
-import ExplorerModal from './components/ExplorerModal';
+import OFF from './features';
+
+// Where the play stands, as far as the server has said. The engine answers a command when it has
+// taken it, so what was asked for and what has been taken are told apart.
+const PHASES = {
+  none: 'No play loaded',
+  loading: 'Loading the play…',
+  ready: 'Loaded. Run or Step starts it once the first act is planned',
+  found: 'A play is loaded. Run or Pause takes it up',
+  runAsked: 'Run asked for; the engine is still busy',
+  running: 'Running',
+  stepAsked: 'Step asked for; the engine is still busy',
+  stepping: 'Playing one step',
+  pauseAsked: 'Pause asked for; the engine is still busy',
+  paused: 'Paused (a beat already begun is played out)',
+  actOver: 'The act is over. Run plays the next',
+  ended: 'End of the episode',
+  stopped: 'The play has stopped',
+};
+const HAS_NO_PLAY = ['none', 'loading'];
+const CANNOT_GO_ON = ['none', 'loading', 'runAsked', 'running', 'ended', 'stopped'];
+
+// The engine's own lines (not the play's) that say where the play stands: Context.run_integrated_narrative
+const ENGINE_LINES = [
+  [/-----\s*act \d+ is over: paused\s*-----/, 'actOver'],
+  [/-----\s*end of episode\s*-----/, 'ended'],
+  [/-----\s*narrative stopped:/, 'stopped'],
+];
+
+const CHOICES = ['act_choice', 'scene_choice', 'goal_choice', 'task_choice', 'action_choice'];
+const CHOICE_WAIT = 600 * 1000;   // the engine waits this long for a choice, then goes on without it
+
+const ALL_ENGINE = { act: false, scene: false, goal: {}, task: {}, action: {} };   // true: chosen here
+
+const pictureUrl = (image) => image ? `data:image/jpeg;base64,${image}` : null;
 
 function App() {
-  const { recordEvent } = useReplay();
-  const [sessionId, setSessionId] = useState(null);
-  const [messages, setMessages] = useState([]);
-  const [inputValue, setInputValue] = useState('');
+  const [connected, setConnected] = useState(false);
+  const [appMode, setAppMode] = useState('simulation');   // or 'replay' (src/sim/replay.py serves this page too)
+  const appModeRef = useRef('simulation');
+  const [phase, setPhase] = useState('none');
+  const [notice, setNotice] = useState(null);   // what went wrong, until it is dismissed
   const [characters, setCharacters] = useState({});
-  const [showText, setShowText] = useState('');
-  const [simStatus, setSimStatus] = useState({
-    running: false,
-    paused: false
-  });
+  const [worldState, setWorldState] = useState({});
   const [logText, setLogText] = useState('');
+  const [plan, setPlan] = useState(null);   // the plan of the performance, for the Director's Chair
   const [book, setBook] = useState(null);   // the book of the performance: {html, pdf} or {error}, or {making: true}
   const [plays, setPlays] = useState([]);
   const [showPlayDialog, setShowPlayDialog] = useState(false);
-  const [showConfirmDialog, setShowConfirmDialog] = useState(false);
-  const [selectedPlay, setSelectedPlay] = useState(null);
-  const [simState, setSimState] = useState({ running: false, paused: false });
+  const [selectedPlay, setSelectedPlay] = useState('');
   const [currentPlay, setCurrentPlay] = useState(null);
-  const [worldState, setWorldState] = useState({});
-  const websocket = useRef(null);
-  const logRef = useRef(null);
-  const initialized = useRef(false);
-  const [isProcessing, setIsProcessing] = useState(false);
-  const messageQueue = useRef([]);
-  const sendingLock = useRef(false);
+  const pendingPlay = useRef(null);
   const [choiceRequest, setChoiceRequest] = useState(null);
   const [showDirectorChair, setShowDirectorChair] = useState(false);
-  const [plan, setPlan] = useState(null);   // the plan of the performance, for the Director's Chair
-  const [activeTab, setActiveTab] = useState(0);
-  const [pendingTabEvent, setPendingTabEvent] = useState(null);
-  const [pendingExplorerEvent, setPendingExplorerEvent] = useState(null);
-  const [pendingExplorerTabEvent, setPendingExplorerTabEvent] = useState(null);
-  const [appMode, setAppMode] = useState('simulation');
-  const pendingPlayLoadRef = useRef(null);
+  const [manual, setManual] = useState(ALL_ENGINE);   // which choices are made here
+  const [activeName, setActiveName] = useState(null);
+  const [explorer, setExplorer] = useState(null);   // {name, tab}
   const [speechEnabled, setSpeechEnabled] = useState(true);
-  const speechEnabledRef = useRef(speechEnabled);
+  const speechEnabledRef = useRef(true);
+  const websocket = useRef(null);
+  const initialized = useRef(false);
+  const outbox = useRef([]);
+  const sending = useRef(false);
+  const logRef = useRef(null);
+  const logAtBottom = useRef(true);
+  const refreshing = useRef(false);   // the engine has been asked for its characters and has not answered
+
+  const replay = appMode === 'replay';
+
+  // ------------------------------------------------------------------ to the server
+  const send = async (message) => {
+    outbox.current.push(JSON.stringify(message));
+    if (sending.current) return;
+    sending.current = true;
+    try {
+      while (outbox.current.length > 0) {
+        if (websocket.current?.readyState !== WebSocket.OPEN) {
+          outbox.current = [];
+          setNotice('Not connected to the server: the command was not sent. Reload the page once the server is up.');
+          return;
+        }
+        websocket.current.send(outbox.current.shift());
+        await new Promise(resolve => setTimeout(resolve, 50));
+      }
+    } finally {
+      sending.current = false;
+    }
+  };
+
+  const sendCommand = (action, payload = {}) => send({ type: 'command', action, ...payload });
+
+  // what is looked at is recorded with the play, so that a replay shows the same
+  const sendReplayEvent = (action, arg) => send({ type: 'replay_event', action, arg, timestamp: Date.now() });
+
+  // ------------------------------------------------------------------ from the server
+  const addToLog = (text) => setLogText(prev => prev ? `${prev} \n${text}` : text);
+
+  const updateCharacter = (name, data) => setCharacters(prev => {
+    const { image, ...rest } = data;
+    // an update without a picture, or without the explorer's data, keeps what was there
+    return { ...prev, [name]: { ...prev[name], ...rest, ...(image ? { image: pictureUrl(image) } : {}) } };
+  });
+
+  const clearPlay = () => {
+    setCharacters({});
+    setActiveName(null);
+    setExplorer(null);
+    setWorldState({});
+    setLogText('');
+    setChoiceRequest(null);
+    setPlan(null);
+    setBook(null);
+    setManual(ALL_ENGINE);
+  };
+
+  const handleAck = (command) => {
+    // A recording holds the acknowledgements of the night it was made: in a replay only the answer
+    // to our own load counts, and the replay server's state_update says where it stands.
+    const inReplay = appModeRef.current === 'replay';
+    if (inReplay && !(command === 'load_play' && pendingPlay.current)) return;
+    switch (command) {
+      case 'load_play':
+        // It arrives when the new play's world exists and before its characters are sent: what the
+        // previous play left on screen goes now
+        clearPlay();
+        setCurrentPlay(pendingPlay.current);
+        pendingPlay.current = null;
+        setPhase(inReplay ? 'paused' : 'ready');
+        break;
+      case 'run':
+        setPhase('running');
+        break;
+      case 'step':
+        setPhase('stepping');
+        break;
+      case 'pause':
+        setPhase(prev => ['none', 'actOver', 'ended', 'stopped'].includes(prev) ? prev : 'paused');
+        break;
+      default:
+    }
+  };
+
+  const handleStates = (states) => {   // the answer to Refresh
+    refreshing.current = false;
+    const chosen = { act: false, scene: false, goal: {}, task: {}, action: {} };
+    Object.entries(states).forEach(([name, state]) => {
+      updateCharacter(name, state);
+      const autonomy = state.explorer_state?.debug?.autonomy || {};
+      if (autonomy.act === false) chosen.act = true;
+      if (autonomy.scene === false) chosen.scene = true;
+      ['goal', 'task', 'action'].forEach(level => { if (autonomy[level] === false) chosen[level][name] = true; });
+    });
+    setManual(chosen);
+    setPhase(prev => prev === 'none' ? 'found' : prev);
+  };
+
+  const handleReplayEvent = ({ action, arg }) => {
+    if (action === 'setShowPlayDialog') setShowPlayDialog(arg.show);
+    else if (action === 'setActiveTab') setActiveName(arg.characterName);
+    else if (action === 'setShowExplorer') setExplorer(arg.show ? { name: arg.characterName, tab: 'core' } : null);
+    else if (action === 'setExplorerTab') setExplorer({ name: arg.characterName, tab: arg.tabName });
+  };
+
+  const speak = (data) => {
+    if (!speechEnabledRef.current || !data.audio) return;
+    const done = () => sendCommand('speech_complete');
+    const audio = new Audio(`data:audio/${data.audio_format || 'mp3'};base64,${data.audio}`);
+    audio.onended = done;
+    audio.onerror = done;
+    audio.play().catch(done);
+  };
+
+  const handleMessage = (data) => {
+    if (CHOICES.includes(data.text)) {
+      if (appModeRef.current !== 'replay') {
+        setChoiceRequest({ ...data, choice_type: data.text.split('_')[0], asked: Date.now() });
+      }
+      return;
+    }
+    switch (data.type) {
+      case 'mode_update':
+        appModeRef.current = data.mode;
+        setAppMode(data.mode);
+        break;
+      case 'play_list':
+        setPlays(data.plays);
+        setShowPlayDialog(true);
+        break;
+      case 'command_ack':
+        handleAck(data.command);
+        break;
+      case 'character_update':
+        updateCharacter(data.name, data.data);
+        break;
+      case 'character_details':
+        setCharacters(prev => ({ ...prev, [data.name]: { name: data.name, ...prev[data.name], explorer_state: data.details } }));
+        break;
+      case 'character_states':
+        handleStates(data.states);
+        break;
+      case 'world_update':
+        setWorldState(prev => ({ ...data.data, image: data.data.image || prev.image }));
+        break;
+      case 'show_update': {
+        addToLog(data.text);
+        const line = appModeRef.current !== 'replay' && ENGINE_LINES.find(([words]) => words.test(data.text || ''));
+        if (line) setPhase(line[1]);
+        break;
+      }
+      case 'plan':
+        setPlan(data.plan);
+        break;
+      case 'book':
+        setBook(data);
+        break;
+      case 'chat_response':
+        setCharacters(prev => {
+          const was = prev[data.char_name] || { name: data.char_name };
+          return { ...prev, [data.char_name]: { ...was, chat: [...(was.chat || []), `${data.char_name}: ${data.text}`] } };
+        });
+        break;
+      case 'speak':
+        speak(data);
+        break;
+      case 'speech_toggle':
+        speechEnabledRef.current = data.enabled;
+        setSpeechEnabled(data.enabled);
+        break;
+      case 'play_error':   // the play did not load, or its narrative has ended in an error
+        setNotice(data.error);
+        pendingPlay.current = null;
+        setPhase(prev => HAS_NO_PLAY.includes(prev) ? 'none' : 'stopped');
+        break;
+      case 'error':
+        // with no play loaded the engine fails on the question: that is the answer
+        setNotice(refreshing.current && phase === 'none' ? 'The engine has no play loaded.' : data.error || data.message);
+        refreshing.current = false;
+        setBook(prev => prev?.making ? null : prev);
+        if (/engine exited/.test(data.error || '')) setPhase('stopped');
+        break;
+      case 'replay_event':
+        handleReplayEvent(data);
+        break;
+      case 'state_update':   // from the replay server
+        setPhase(prev => HAS_NO_PLAY.includes(prev) ? prev : data.can_accept_commands ? 'paused' : 'running');
+        break;
+      default:   // inject, heartbeat_response, speech_timeout: nothing to show
+    }
+  };
+
+  // the socket is opened once and lives longer than any one render
+  const handleMessageRef = useRef(handleMessage);
+  handleMessageRef.current = handleMessage;
 
   useEffect(() => {
     if (initialized.current) return;
     initialized.current = true;
 
-    async function initSession() {
+    async function connect() {
       try {
         const response = await fetch(`${config.httpUrl}/api/session/new`);
-        const data = await response.json();
-        setSessionId(data.session_id);
-        
-        websocket.current = new WebSocket(`${config.wsProtocol}://${config.wsHost}/ws/${data.session_id}`);
-        
-        websocket.current.onmessage = (event) => {
-              const data = JSON.parse(event.data);
-          console.log('Message received:', data);  // See full message
-          if (data.text === 'goal_choice' || data.text === 'task_choice' || data.text === 'act_choice' || data.text === 'action_choice' || data.text === 'scene_choice') {
-            setChoiceRequest({
-              ...data,
-              choice_type: data.text.split('_')[0]  // 'goal', 'task', 'act', 'action', or 'scene'
-            });
-          } else {
-            switch(data.type) {
-              case 'character_update':
-                console.log('Character data:', data.name);  // Reduced logging
-                setCharacters(prev => ({
-                  ...prev,
-                  [data.name]: {
-                    ...data.data,
-                    image: data.data.image ? `data:image/jpeg;base64,${data.data.image}` : null,
-                    status: isProcessing ? 'processing' : 'idle',
-                    explorer_state: data.data.explorer_state
-                  }
-                }));
-                break;
-              case 'character_details':
-                console.log('Character details received:', data.name);
-                setCharacters(prev => ({
-                  ...prev,
-                  [data.name]: {
-                    ...prev[data.name],
-                    explorer_state: data.details,
-                    status: 'idle'
-                  }
-                }));
-                break;
-              case 'show_update':
-                console.log('show_update:', data.text);
-                setLogText(prev => {
-                  const newEntry = (data.name && data.name.trim() !== '') ? `${data.name}: ${data.text}` : data.text;
-                  return prev ? `${prev} \n${newEntry}` : newEntry;
-                });
-                break;
-              case 'context_update':
-                console.log('context_update:', data.text);
-                setLogText(prev => {
-                  const newEntry = data.text; 
-                  return prev ? `${prev} \n\n ${newEntry} \n\n` : newEntry;
-                });
-                break;
-              case 'status_update':
-                console.log('status_update:', data.status);
-                setSimState(data.status);
-                setIsProcessing(data.status.running && !data.status.paused);
-                break;
-              case 'book':
-                setBook(data);
-                break;
-              case 'output':
-                console.log('output:', data.text);
-                setMessages(prev => [...prev, data.text]);
-                break;
-              case 'play_list':
-                setPlays(data.plays);
-                setShowPlayDialog(true);
-                break;
-              case 'confirm_reload':
-                setShowConfirmDialog(true);
-                break;
-              case 'play_error':
-                alert(data.error);  // Simple error handling for now
-                break;
-              case 'play_loaded':
-                setCurrentPlay(data.name);
-                break;
-              case 'state_update':
-                console.log('state_update:', data);
-                setSimState(data);
-                break;
-              case 'world_update':
-                console.log('world_update:', data.data);
-                setWorldState(data.data);
-                break;
-              case 'command_complete':
-                if (data.command === 'step' || data.command === 'refresh') {
-                  setIsProcessing(false);
-                }
-                break;
-              case 'command_ack':
-                console.log('Debug - command_ack received:', data);
-                setIsProcessing(false);
-                setSimState(prev => ({
-                  ...prev,
-                  running: false,
-                  paused: true
-                }));
-                if (data.command === 'load_play') {
-                  // The ack arrives when the new play's world exists and before its characters
-                  // are sent: drop what the previous play left on screen (its character tabs
-                  // stayed, because character updates only ever add to the list).
-                  setCharacters({});
-                  setActiveTab(0);
-                  setWorldState({});
-                  setLogText('');
-                  setChoiceRequest(null);
-                  setPlan(null);
-                }
-                if (data.command === 'load_play' && pendingPlayLoadRef.current) {
-                  console.log('Debug - setting currentPlay to:', pendingPlayLoadRef.current);
-                  setCurrentPlay(pendingPlayLoadRef.current);
-                  pendingPlayLoadRef.current = null;
-                }
-                break;
-              case 'plan':
-                setPlan(data.plan);
-                break;
-              case 'chat_response':
-                console.log('chat_response:', data.text);
-                setCharacters(prev => ({
-                  ...prev,
-                  [data.char_name]: {
-                    ...prev[data.char_name],
-                    chatOutput: data.text
-                  }
-                }));
-                break;
-              case 'replay_event':
-                console.log('Replay event:', data);
-                handleReplayEvent(data);
-                break;
-              case 'setActiveTab':
-                if (event.arg.panelId === 'characterTabs') {
-                  const characterArray = Object.values(characters);
-                  if (characterArray.length > 0) {
-                    const characterIndex = characterArray.findIndex(char => char.name === event.arg.characterName);
-                    if (characterIndex !== -1) {
-                      setActiveTab(characterIndex);
-                    } else {
-                      setPendingTabEvent(event);
-                    }
-                  } else {
-                    setPendingTabEvent(event);
-                  }
-                }
-                break;
-              case 'setExplorerTab':
-                if (characters[event.arg.characterName]) {
-                  setPendingExplorerTabEvent(event);
-                } else {
-                  setPendingExplorerTabEvent(event);
-                }
-                break;
-              case 'mode_update':
-                setAppMode(data.mode);
-                break;
-              case 'speak':
-                console.log('Speak message received:');
-                if (speechEnabledRef.current && data.audio) {
-                  const mime = data.audio_format === 'mp3' || !data.audio_format ? 'audio/mp3' : `audio/${data.audio_format}`;
-                  const audio = new Audio(`data:${mime};base64,${data.audio}`);
-                  audio.onended = () => {
-                    sendCommand('speech_complete');
-                  };
-                  audio.onerror = (error) => {
-                    console.error('Audio playback error:', error);
-                    sendCommand('speech_complete');
-                  };
-                  audio.play().catch(error => {
-                    console.error('Audio play failed:', error);
-                    sendCommand('speech_complete');
-                  });
-                }
-                break;
-              case 'speech_toggle':
-                speechEnabledRef.current = data.enabled;  // sync ref right away
-                setSpeechEnabled(data.enabled);
-                break;
-              default:
-                console.log('Unknown message type:', data.type);
-            }
-          }
+        const { session_id } = await response.json();
+        const socket = new WebSocket(`${config.wsProtocol}://${config.wsHost}/ws/${session_id}`);
+        websocket.current = socket;
+        socket.onopen = () => setConnected(true);
+        socket.onmessage = (event) => handleMessageRef.current(JSON.parse(event.data));
+        socket.onclose = () => {
+          setConnected(false);
+          setNotice('The connection to the server is lost. Once it is up, reload the page; Refresh then brings back a play still loaded.');
         };
-
       } catch (error) {
-        console.error('Failed to initialize session:', error);
-        setMessages(prev => [...prev, 'Failed to connect to server']);
+        setNotice(`No server answers at ${config.httpUrl}. Start it, then reload the page.`);
       }
     }
-    
-    initSession();
-    return () => websocket.current?.close();
+    connect();
   }, []);
 
+  // The log follows new lines only while it is scrolled to the bottom: scrolled back to read, it stays put
+  const onLogScroll = () => {
+    const el = logRef.current;
+    if (el) logAtBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+  };
   useEffect(() => {
-    if (logRef.current) {
-      logRef.current.scrollTop = logRef.current.scrollHeight;
-    }
+    if (logRef.current && logAtBottom.current) logRef.current.scrollTop = logRef.current.scrollHeight;
   }, [logText]);
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (!inputValue.trim() || !websocket.current) return;
+  // a choice not made in time is made by the engine: the question is taken down
+  useEffect(() => {
+    if (!choiceRequest) return undefined;
+    const timer = setTimeout(() => setChoiceRequest(null), Math.max(0, choiceRequest.asked + CHOICE_WAIT - Date.now()));
+    return () => clearTimeout(timer);
+  }, [choiceRequest]);
 
-    websocket.current.send(inputValue);
-    setInputValue('');
-  };
-
-  const handleInitialize = () => {
-    recordEvent('initialize', 'simulation');
-    sendReplayEvent('initialize', 'simulation', 'initialize');
-    sendCommand('initialize');
-  };
-
-  const handleStep = async () => {
-    setIsProcessing(true);
-    recordEvent('step', 'simulation');
-    sendReplayEvent('step', 'simulation', 'step');
-    sendCommand('step');
-  };
-
-  const handleRun = async () => {
-    setIsProcessing(true);
-    recordEvent('run', 'simulation');
-    sendCommand('run');
-  };
-
+  // ------------------------------------------------------------------ what the buttons do
+  const handleRun = () => { setPhase('runAsked'); sendCommand('run'); };
+  const handleStep = () => { setPhase('stepAsked'); sendReplayEvent('step', 'simulation'); sendCommand('step'); };
   const handlePause = () => {
-    setIsProcessing(false);
-    recordEvent('pause', 'simulation');
+    if (!['actOver', 'ended', 'stopped'].includes(phase)) setPhase('pauseAsked');
     sendCommand('pause');
   };
+  const handleRefresh = () => { refreshing.current = true; sendCommand('get_character_states'); sendCommand('get_plan'); };
+  const handleBook = () => { setBook({ making: true }); sendCommand('make_book'); };
+  const handlePlays = () => { sendReplayEvent('initialize', 'simulation'); sendCommand('initialize'); };
 
-  const handleRefresh = () => {
-    setIsProcessing(false);
-    setSimState(prev => ({
-      ...prev,
-      running: false,
-      paused: true
-    }));
-    sendCommand('refresh');
+  const closePlayDialog = () => {
+    setShowPlayDialog(false);
+    sendReplayEvent('setShowPlayDialog', { show: false });
+  };
+  const handleLoad = () => {
+    pendingPlay.current = selectedPlay;
+    setPhase('loading');
+    sendCommand('load_play', { play: selectedPlay });
+    closePlayDialog();
   };
 
-  const sendMessageSafely = async (message) => {
-    messageQueue.current.push(message);
-    if (!sendingLock.current) {
-      await processQueue();
-    }
+  const handleTab = (name) => {
+    setActiveName(name);
+    sendReplayEvent('setActiveTab', { panelId: 'characterTabs', characterName: name });
+  };
+  const askDetails = (name) => sendCommand('get_character_details', { name });
+  const openExplorer = (name) => {
+    setExplorer({ name, tab: 'core' });
+    sendReplayEvent('setShowExplorer', { characterName: name, show: true });
+    askDetails(name);
+  };
+  const closeExplorer = () => {
+    sendReplayEvent('setShowExplorer', { characterName: explorer.name, show: false });
+    setExplorer(null);
+  };
+  const chooseExplorerTab = (tab) => {
+    setExplorer({ ...explorer, tab });
+    sendReplayEvent('setExplorerTab', { characterName: explorer.name, tabName: tab });
+  };
+  const handleChat = (name, text) => {
+    setCharacters(prev => ({ ...prev, [name]: { ...prev[name], chat: [...(prev[name].chat || []), `You: ${text}`] } }));
+    sendCommand('inject', { target: name, text });
   };
 
-  const processQueue = async () => {
-    if (sendingLock.current || messageQueue.current.length === 0) return;
-    
-    sendingLock.current = true;
-    try {
-      while (messageQueue.current.length > 0) {
-        const message = messageQueue.current[0];
-        if (websocket.current?.readyState === WebSocket.OPEN) {
-          websocket.current.send(message);
-          // Small delay to ensure message processing
-          await new Promise(resolve => setTimeout(resolve, 50));
-        }
-        messageQueue.current.shift();
-      }
-    } finally {
-      sendingLock.current = false;
-    }
-  };
-
-  const sendCommand = async (command, payload = {}) => {
-    console.log('sendCommand called:', { command, payload });
-    const message = JSON.stringify({
-      type: 'command',
-      action: command,
-      ...payload  // Flatten payload into main message
+  const saveManual = (chosen) => {
+    setManual(chosen);
+    const autonomy = {};
+    cast.forEach(({ name }) => {
+      autonomy[name] = { act: !chosen.act, scene: !chosen.scene,
+                         goal: !chosen.goal[name], task: !chosen.task[name], action: !chosen.action[name] };
     });
-    await sendMessageSafely(message);
+    sendCommand('set_autonomy', { autonomy });
   };
 
-  const sendReplayEvent = (action, arg, ui_action) => {
-    const message = JSON.stringify({
-      type: 'replay_event',
-      action: action,
-      arg: arg,
-      timestamp: Date.now()
-    });
-    sendMessageSafely(message);
-  };
-
-  const handleChoice = (choiceId, customData = null) => {
-    if (!choiceRequest) return;
-    
-    const response = {
-      character_name: choiceRequest.character_name,
-      selected_id: choiceId
-    };
-
-    // Handle narrative act/scene choices differently
-    if (choiceRequest.choice_type === 'act' && choiceRequest.act_data) {
-      if (customData) {
-        response.updated_act = customData;
-      } else {
-        response.updated_act = choiceRequest.act_data;
-      }
-    } else if (choiceRequest.choice_type === 'scene' && choiceRequest.scene_data) {
-      if (customData) {
-        response.updated_scene = customData;
-      } else {
-        response.updated_scene = choiceRequest.scene_data;
-      }
-    } else if (customData) {
-      // Handle character-level choices (goal, task, action)
-      response.custom_data = {
-        name: customData.name,
-        mode: customData?.mode || '',
-        action: customData?.action || '',
-        actors: customData.actors,
-        description: customData.description,
-        target: customData?.target || '',
-        termination: customData.termination,
-        reason: customData?.reason || '',
-        duration: customData?.duration || 1
-      };
-    }
-    
+  // `changed`: the act or scene as rewritten, or a goal, task or action of the user's own. Without
+  // it the answer only names what was picked, and the engine goes on with its own.
+  const handleChoice = (choiceId, changed = null) => {
+    const response = { character_name: choiceRequest.character_name, selected_id: choiceId };
+    if (changed && choiceRequest.choice_type === 'act') response.updated_act = changed;
+    else if (changed && choiceRequest.choice_type === 'scene') response.updated_scene = changed;
+    else if (changed) response.custom_data = { mode: '', action: '', target: '', reason: '', duration: 1, ...changed };
     sendCommand('choice_response', response);
     setChoiceRequest(null);
   };
 
-  const handleSelectPlay = (playName) => {
-    setSelectedPlay(playName);
-    recordEvent('select_play', playName);
-    sendReplayEvent('select_play', playName, 'select_play');
-    // Optionally, you could trigger UI updates here if needed
-  };
-
-  const handleReplayEvent = (event) => {
-    console.log('Handling replay event:', event);
-    switch (event.action) {
-      case 'setShowPlayDialog':
-        setShowPlayDialog(event.arg.show);
-        break;
-      case 'setActiveTab':
-        if (event.arg.panelId === 'characterTabs') {
-          const characterArray = Object.values(characters);
-          if (characterArray.length > 0) {
-            const characterIndex = characterArray.findIndex(char => char.name === event.arg.characterName);
-            if (characterIndex !== -1) {
-              setActiveTab(characterIndex);
-            } else {
-              setPendingTabEvent(event);
-            }
-          } else {
-            setPendingTabEvent(event);
-          }
-        }
-        break;
-      case 'setShowExplorer':
-        if (characters[event.arg.characterName]) {
-          setPendingExplorerEvent(event);
-        } else {
-          setPendingExplorerEvent(event);
-        }
-        break;
-      case 'setExplorerTab':
-        if (characters[event.arg.characterName]) {
-          setPendingExplorerTabEvent(event);
-        } else {
-          setPendingExplorerTabEvent(event);
-        }
-        break;
-      default:
-        // Handle other replay events
-        break;
-    }
-  };
-
-  console.log('Current characters:', characters);  // See if state is updated
-  console.log('RENDER - characters state:', characters);
-
-  useEffect(() => {
-    if (pendingTabEvent && pendingTabEvent.action === 'setActiveTab') {
-      const characterArray = Object.values(characters);
-      if (characterArray.length > 0) {
-        const characterIndex = characterArray.findIndex(char => char.name === pendingTabEvent.arg.characterName);
-        if (characterIndex !== -1) {
-          setActiveTab(characterIndex);
-          setPendingTabEvent(null);
-        }
-      }
-    }
-  }, [characters, pendingTabEvent]);
-
-  useEffect(() => {
-    if (pendingExplorerEvent && pendingExplorerEvent.action === 'setShowExplorer') {
-      const characterName = pendingExplorerEvent.arg.characterName;
-      if (characters[characterName]) {
-        setPendingExplorerEvent(null);
-      }
-    }
-  }, [characters, pendingExplorerEvent]);
-
-  useEffect(() => {
-    console.log('Debug - appMode:', appMode);
-    console.log('Debug - currentPlay:', currentPlay);
-    console.log('Debug - isProcessing:', isProcessing);
-    console.log('Debug - simState:', simState);
-  }, [appMode, currentPlay, isProcessing, simState]);
-
-  useEffect(() => {
-    speechEnabledRef.current = speechEnabled;
-  }, [speechEnabled]);
-
-  const handleToggleSpeech = () => {
-    sendCommand('toggle_speech');        // tell the server
-  };
+  // ------------------------------------------------------------------ the page
+  const cast = Object.values(characters).filter(c => c && c.name);
+  const active = cast.find(c => c.name === activeName) || cast[0];
+  const noPlay = !connected || HAS_NO_PLAY.includes(phase);
+  const cannotGoOn = !connected || CANNOT_GO_ON.includes(phase);
+  const onlyLive = replay ? 'Not in a replay' : undefined;
 
   return (
-    <ReplayProvider>
-      <div className="app-container">
-        <div className="character-panels">
-          <TabPanel 
-            characters={Object.values(characters)
-              .filter(character => character && character.name)
-              .map(character => (
-                <CharacterPanel 
-                  key={character.name} 
-                  character={character}
-                  sessionId={sessionId}
-                  sendCommand={sendCommand}
-                  sendReplayEvent={sendReplayEvent}
-                  showExplorer={pendingExplorerEvent?.arg?.characterName === character.name ? 
-                                pendingExplorerEvent.arg.show : undefined}
-                  onExplorerShown={() => {
-                    if (pendingExplorerEvent?.arg?.characterName === character.name) {
-                      setPendingExplorerEvent(null);
-                    }
-                  }}
-                />
-              ))}
-            sendReplayEvent={sendReplayEvent}
-            activeTab={activeTab}
-            onTabChange={setActiveTab}
-          />
-        </div>
-        <div className="center-panel">
-          <div className="world-container">
-            <div className="world-header">
-              <div className="world-panel">
-                <WorldPanel worldState={worldState} />
-              </div>
-              <div className="world-description">
-                {worldState?.show || ''}
-              </div>
-            </div>
-            <div className="log-area" ref={logRef}>
-              {logText}
-            </div>
-          </div>
-        </div>
-        <div className="control-panel">
-          <div className="control-buttons">
-            <button className="control-button" onClick={handleInitialize}>Start</button>
-            <button className="control-button" 
-              onClick={handleRun} 
-              disabled={isProcessing || simState.running || (appMode === 'replay' && !currentPlay)}>Run</button>
-            <button className="control-button" 
-              onClick={handleStep} 
-              disabled={isProcessing || simState.running || (appMode === 'replay' && !currentPlay)}>Step</button>
-            <button className="control-button" onClick={handlePause}>Pause</button>
-            <button className="control-button" onClick={() => sendCommand('showMap')} disabled={appMode === 'replay'}>Show Map</button>
-            <button onClick={handleRefresh} className="control-button" disabled={appMode === 'replay'}>
-              Refresh
-            </button>
-            <button className="control-button" onClick={() => sendCommand('load_known_actors')} disabled={appMode === 'replay'}>Load</button>
-            <button className="control-button" onClick={() => sendCommand('save_known_actors')} disabled={appMode === 'replay'}>Save</button>
-            <button className="control-button" disabled={appMode === 'replay' || (book && book.making)}
-              title="Make a small book of the performance so far: the text as played, with its pictures"
-              onClick={() => { setBook({ making: true }); sendCommand('make_book'); }}>
-              {book && book.making ? 'Making…' : 'Make Book'}
-            </button>
-            <button 
-              className="control-button" 
-              onClick={handleToggleSpeech}
-            >
-              {speechEnabled ? 'Voice On' : 'Voice Off'}
-            </button>
-          </div>
-          <div className="status-area">
-            {currentPlay && <div>Play: {currentPlay}</div>}
-            <div>Status: {
-              simState.running ? 'Running' : 
-              isProcessing ? 'Processing...' : 
-              'Paused'
-            }</div>
-          </div>
-          {book && !book.making && (
-            <div className="book-note">
-              {book.error ? <div>Book: {book.error}</div> : <>
-                <div>Book of {book.run} ({book.scenes} scenes, {book.pictures} pictures):</div>
-                {book.pdf && <div className="book-path">{book.pdf}</div>}
-                <div className="book-path">{book.html}</div>
-              </>}
+    <div className="app-container">
+      <div className="character-panels">
+        <TabPanel names={cast.map(c => c.name)} active={active?.name} onSelect={handleTab}>
+          {active && <CharacterPanel key={active.name} character={active} onExplore={() => openExplorer(active.name)} />}
+        </TabPanel>
+      </div>
+
+      <div className="center-panel">
+        <div className="world-container">
+          {notice && (
+            <div className="notice" role="alert">
+              <span>{notice}</span>
+              <button onClick={() => setNotice(null)} aria-label="Dismiss">×</button>
             </div>
           )}
-          <button 
-            className="director-chair-button"
-            onClick={() => setShowDirectorChair(true)}
-          >
-            Director's Chair
-          </button>
+          <div className="world-header">
+            <div className="world-panel"><WorldPanel worldState={worldState} /></div>
+            <div className="world-description">{(worldState.show || '').trim()}</div>
+          </div>
+          <div className="log-area" ref={logRef} onScroll={onLogScroll}>{logText}</div>
         </div>
-
-        {showPlayDialog && (
-          <div className="dialog">
-            <h3>Select Scenario</h3>
-            <select
-              value={selectedPlay ?? ""}
-              onChange={(e) => {
-                setSelectedPlay(e.target.value);
-                console.log('Select changed, new selectedPlay:', e.target.value);
-                recordEvent('select_play', e.target.value);
-                sendReplayEvent('select_play', e.target.value);
-              }}
-            >
-              <option value="" disabled>Select a scenario...</option>
-              {plays.map(play => (
-                <option key={play} value={play}>{play}</option>
-              ))}
-            </select>
-            <button
-              onClick={() => {
-                setIsProcessing(true);
-                pendingPlayLoadRef.current = selectedPlay;
-                sendCommand('load_play', { play: selectedPlay });
-                setShowPlayDialog(false);
-                sendReplayEvent('setShowPlayDialog', { show: false });
-              }}
-              disabled={!selectedPlay}
-            >
-              Load
-            </button>
-            <button onClick={() => {
-              setShowPlayDialog(false);
-              sendReplayEvent('setShowPlayDialog', { show: false });
-            }}>Cancel</button>
-          </div>
-        )}
-
-        {showConfirmDialog && (
-          <div className="dialog">
-            <p>This will reset the current simulation. Continue?</p>
-            <button onClick={() => {
-              sendCommand('confirm_load_play', { play: selectedPlay });
-              setShowConfirmDialog(false);
-            }}>Yes</button>
-            <button onClick={() => setShowConfirmDialog(false)}>No</button>
-          </div>
-        )}
-
-        {choiceRequest && choiceRequest.choice_type === 'act' && (
-          <ActChoiceModal
-            request={choiceRequest}
-            onChoice={handleChoice}
-            onClose={() => setChoiceRequest(null)}
-          />
-        )}
-
-        {choiceRequest && choiceRequest.choice_type === 'scene' && (
-          <SceneChoiceModal
-            request={choiceRequest}
-            onChoice={handleChoice}
-            onClose={() => setChoiceRequest(null)}
-          />
-        )}
-
-        {choiceRequest && ['goal', 'task', 'action'].includes(choiceRequest.choice_type) && (
-          <DirectorChoiceModal
-            request={choiceRequest}
-            onChoice={handleChoice}
-            onClose={() => setChoiceRequest(null)}
-          />
-        )}
-
-        {showDirectorChair && (
-          <DirectorChairModal
-            characters={characters}
-            plan={plan}
-            onClose={() => setShowDirectorChair(false)}
-            sendCommand={sendCommand}
-          />
-        )}
-
-        {pendingExplorerEvent && pendingExplorerEvent.action === 'setShowExplorer' && (
-          <ExplorerModal
-            character={characters[pendingExplorerEvent.arg.characterName]}
-            sessionId={sessionId}
-            lastState={pendingExplorerEvent.arg.lastState}
-            status={pendingExplorerEvent.arg.status}
-            onClose={() => setPendingExplorerEvent(null)}
-            activeTab={pendingExplorerTabEvent?.arg?.characterName === pendingExplorerEvent.arg.characterName ? 
-                       pendingExplorerTabEvent.arg.tabName : undefined}
-            onTabChanged={() => {
-              if (pendingExplorerTabEvent?.arg?.characterName === pendingExplorerEvent.arg.characterName) {
-                setPendingExplorerTabEvent(null);
-              }
-            }}
-            sendCommand={sendCommand}
-            sendReplayEvent={sendReplayEvent}
-          />
-        )}
       </div>
-    </ReplayProvider>
+
+      <div className="control-panel">
+        <div className="control-buttons">
+          <button className="control-button" onClick={handlePlays} disabled={!connected}
+            title={replay ? 'Choose a recording' : 'Choose a play to load'}>{replay ? 'Recordings' : 'Plays'}</button>
+          <button className="control-button" onClick={handleRun} disabled={cannotGoOn}>Run</button>
+          <button className="control-button" onClick={handleStep} disabled={cannotGoOn}
+            title={replay ? 'Show the next line' : 'Play one beat, or the set-up of a scene and its first beat'}>Step</button>
+          <button className="control-button" onClick={handlePause} disabled={noPlay}>Pause</button>
+          <button className="control-button" onClick={handleRefresh} disabled={!connected || replay || phase === 'loading'}
+            title={onlyLive || 'Ask the engine again for its characters and plan, as after reloading this page'}>Refresh</button>
+          <button className="control-button" onClick={() => sendCommand('showMap')} disabled={noPlay || replay}
+            title={onlyLive || 'Opens a window with the map on the computer the engine runs on'}>Show Map</button>
+          <button className="control-button" onClick={handleBook} disabled={!connected || replay || book?.making}
+            title={onlyLive || 'Make a small book of the performance so far: the text as played, with its pictures'}>
+            {book?.making ? 'Making…' : 'Make Book'}
+          </button>
+          <button className="control-button" onClick={() => sendCommand('toggle_speech')} disabled={!connected}
+            title="Spoken lines, where the server has a voice key">{speechEnabled ? 'Voice On' : 'Voice Off'}</button>
+          <button className="control-button" onClick={() => sendCommand('load_known_actors')}
+            disabled={noPlay || replay || !!OFF.knownActors} title={OFF.knownActors}>Load Memories</button>
+          <button className="control-button" onClick={() => sendCommand('save_known_actors')}
+            disabled={noPlay || replay || !!OFF.knownActors} title={OFF.knownActors}>Save Memories</button>
+        </div>
+        <div className="status-area">
+          {currentPlay && <div>{replay ? 'Recording' : 'Play'}: {currentPlay}</div>}
+          <div>{connected ? PHASES[phase] : 'Not connected'}</div>
+        </div>
+        {book && !book.making && (
+          <div className="book-note">
+            {book.error ? <div>Book: {book.error}</div> : <>
+              <div>Book of {book.run} ({book.scenes} scenes, {book.pictures} pictures):</div>
+              {book.pdf && <div className="book-path">{book.pdf}</div>}
+              <div className="book-path">{book.html}</div>
+            </>}
+          </div>
+        )}
+        <button className="director-chair-button" onClick={() => setShowDirectorChair(true)}
+          disabled={!connected || cast.length === 0}>Director's Chair</button>
+      </div>
+
+      {showPlayDialog && (
+        <div className="dialog">
+          <h3>{replay ? 'Choose a recording' : 'Choose a play'}</h3>
+          {plays.length === 0 && <p>{replay ? 'There are no recordings in src/plays/replays.' : 'No plays were found.'}</p>}
+          <select value={selectedPlay} onChange={(e) => { setSelectedPlay(e.target.value); sendReplayEvent('select_play', e.target.value); }}>
+            <option value="" disabled>Select…</option>
+            {plays.map(play => <option key={play} value={play}>{play}</option>)}
+          </select>
+          {cast.length > 0 && !replay && <p className="dialog-warning">Loading ends the play now on stage.</p>}
+          <div>
+            <button onClick={handleLoad} disabled={!selectedPlay}>Load</button>
+            <button onClick={closePlayDialog}>Cancel</button>
+          </div>
+        </div>
+      )}
+
+      {explorer && characters[explorer.name] && (
+        <ExplorerModal character={characters[explorer.name]} tab={explorer.tab} replay={replay}
+          onTab={chooseExplorerTab} onRefresh={() => askDetails(explorer.name)} onChat={handleChat} onClose={closeExplorer} />
+      )}
+
+      {showDirectorChair && (
+        <DirectorChairModal names={cast.map(c => c.name)} plan={plan} manual={manual} replay={replay}
+          onSave={saveManual} onRefreshPlan={() => sendCommand('get_plan')} onClose={() => setShowDirectorChair(false)} />
+      )}
+
+      {choiceRequest?.choice_type === 'act' && (
+        <ActChoiceModal key={choiceRequest.asked} request={choiceRequest} onChoice={handleChoice} />
+      )}
+      {choiceRequest?.choice_type === 'scene' && (
+        <SceneChoiceModal key={choiceRequest.asked} request={choiceRequest} names={cast.map(c => c.name)} onChoice={handleChoice} />
+      )}
+      {['goal', 'task', 'action'].includes(choiceRequest?.choice_type) && (
+        <DirectorChoiceModal key={choiceRequest.asked} request={choiceRequest} onChoice={handleChoice} />
+      )}
+    </div>
   );
 }
 

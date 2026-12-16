@@ -561,3 +561,25 @@ h5 {
   line-height: 1.4;
   font-style: italic;
 } 
+.tab-bar button:disabled {
+  background: #333;
+  color: #666;
+  cursor: not-allowed;
+}
+
+.decision-item {
+  background: #444;
+  padding: 10px;
+  border-radius: 4px;
+  margin-bottom: 8px;
+}
+
+.decision-taken {
+  color: #9ff;
+  margin: 4px 0 0 10px;
+}
+
+.decision-left {
+  color: #aaa;
+  margin: 4px 0 0 10px;
+}

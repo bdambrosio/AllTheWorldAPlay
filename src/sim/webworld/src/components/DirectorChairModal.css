@@ -265,3 +265,15 @@
   font-style: italic;
   padding: 6px 0;
 }
+
+.control-toggle:disabled,
+.director-chair-tabs button:disabled {
+  background: #333;
+  color: #666;
+  cursor: not-allowed;
+}
+
+.chair-note {
+  color: #ccc;
+  font-size: 0.9em;
+}

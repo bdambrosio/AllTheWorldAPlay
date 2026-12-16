@@ -1,266 +1,106 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import './DirectorChoiceModal.css';
 
-function SceneChoiceModal({ request, onChoice, onClose }) {
-  const [sceneData, setSceneData] = useState(null);
+const namesIn = (text) => text.split(',').map(name => name.trim()).filter(Boolean);
+
+/** The next scene as written, before it is played. `names`: the cast, the only people a scene can have. */
+function SceneChoiceModal({ request, names, onChoice }) {
+  const [scene, setScene] = useState(request.scene_data);
+  const [order, setOrder] = useState((request.scene_data.action_order || []).join(', '));
   const [formError, setFormError] = useState('');
-  const [newCharacterName, setNewCharacterName] = useState('');
+  const people = scene.characters || {};
+  const absent = names.filter(name => !people[name]);
 
-  useEffect(() => {
-    if (request?.scene_data) {
-      setSceneData(JSON.parse(JSON.stringify(request.scene_data))); // Deep clone
-    }
-  }, [request]);
+  const set = (field, value) => { setFormError(''); setScene({ ...scene, [field]: value }); };
+  const setGoal = (name, goal) => set('characters', { ...people, [name]: { ...people[name], goal } });
 
-  if (!request || request.choice_type !== 'scene' || !sceneData) return null;
-
-  const handleInputChange = (field, value) => {
-    setFormError('');
-    setSceneData(prev => ({
-      ...prev,
-      [field]: value
-    }));
+  const addCharacter = (name) => {
+    set('characters', { ...people, [name]: { goal: '' } });
+    setOrder([...namesIn(order), name].join(', '));   // who is not in the order is given nothing to do
   };
-
-  const handleCharacterGoalChange = (characterName, goal) => {
-    setFormError('');
-    setSceneData(prev => ({
-      ...prev,
-      characters: {
-        ...prev.characters,
-        [characterName]: {
-          ...prev.characters[characterName],
-          goal: goal
-        }
-      }
-    }));
-  };
-
-  const addCharacter = (characterName) => {
-    if (!characterName.trim()) return;
-    setSceneData(prev => ({
-      ...prev,
-      characters: {
-        ...prev.characters,
-        [characterName]: {
-          goal: ''
-        }
-      }
-    }));
-  };
-
-  const removeCharacter = (characterName) => {
-    setSceneData(prev => {
-      const newCharacters = { ...prev.characters };
-      delete newCharacters[characterName];
-      return {
-        ...prev,
-        characters: newCharacters,
-        action_order: prev.action_order.filter(name => name !== characterName)
-      };
-    });
-  };
-
-  const handleActionOrderChange = (value) => {
-    setFormError('');
-    setSceneData(prev => ({
-      ...prev,
-      action_order: value.split(',').map(name => name.trim()).filter(name => name)
-    }));
-  };
-
-  const handleTimeChange = (value) => {
-    setFormError('');
-    setSceneData(prev => ({
-      ...prev,
-      time: value
-    }));
+  const removeCharacter = (name) => {
+    const { [name]: gone, ...rest } = people;
+    set('characters', rest);
+    setOrder(namesIn(order).filter(n => n !== name).join(', '));
   };
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    
-    // Basic validation
-    if (!sceneData.scene_title?.trim()) {
-      setFormError('Scene title is required');
-      return;
-    }
-    if (!sceneData.location?.trim()) {
-      setFormError('Location is required');
-      return;
-    }
-    if (!sceneData.duration || sceneData.duration <= 0) {
-      setFormError('Duration must be greater than 0');
-      return;
-    }
-
-    onChoice('updated', sceneData);
-  };
-
-  const handleCancel = () => {
-    onChoice('original', request.scene_data);
+    const action_order = namesIn(order);
+    const strangers = action_order.filter(name => !people[name]);
+    const aimless = Object.keys(people).filter(name => !people[name].goal?.trim());
+    if (!scene.scene_title?.trim()) setFormError('The scene needs a title');
+    else if (!scene.location?.trim()) setFormError('The scene needs a place ("same" for where they are)');
+    else if (Object.keys(people).length === 0) setFormError('The scene needs someone in it');
+    else if (aimless.length) setFormError(`What is ${aimless.join(', ')} after in this scene?`);
+    else if (strangers.length) setFormError(`Not in this scene: ${strangers.join(', ')}`);
+    else onChoice('updated', { ...scene, action_order });
   };
 
   return (
     <div className="director-modal">
-      <div className="director-modal-content" style={{ maxWidth: '800px', maxHeight: '90vh', overflow: 'auto' }}>
+      <div className="director-modal-content wide">
         <div className="director-modal-header">
-          <h3>Edit Scene {sceneData.scene_number}: {sceneData.scene_title}</h3>
-          <button onClick={onClose}>×</button>
+          <h3>Scene {scene.scene_number}: {scene.scene_title}</h3>
         </div>
+        <form onSubmit={handleSubmit}>
+          {formError && <div className="form-error">{formError}</div>}
+          <div className="form-group">
+            <label htmlFor="scene_title">Scene Title:</label>
+            <input type="text" id="scene_title" value={scene.scene_title || ''} onChange={(e) => set('scene_title', e.target.value)} />
+          </div>
+          <div className="form-group">
+            <label htmlFor="location">Place:</label>
+            <input type="text" id="location" value={scene.location || ''} onChange={(e) => set('location', e.target.value)} />
+          </div>
+          <div className="form-group">
+            <label htmlFor="when">Part of the day (morning, dusk, next morning…; "same" to go straight on):</label>
+            <input type="text" id="when" value={scene.when || ''} onChange={(e) => set('when', e.target.value)} />
+          </div>
 
-        <div className="director-modal-body">
-          <form onSubmit={handleSubmit}>
-            {formError && <div className="form-error">{formError}</div>}
-            
-            {/* Basic Scene Information */}
-            <div className="form-group">
-              <label htmlFor="scene_title">Scene Title:</label>
-              <input
-                type="text"
-                id="scene_title"
-                value={sceneData.scene_title || ''}
-                onChange={(e) => handleInputChange('scene_title', e.target.value)}
-                placeholder="Enter scene title"
-              />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="location">Location:</label>
-              <input
-                type="text"
-                id="location"
-                value={sceneData.location || ''}
-                onChange={(e) => handleInputChange('location', e.target.value)}
-                placeholder="Enter scene location"
-              />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="time">Time:</label>
-              <input
-                type="datetime-local"
-                id="time"
-                value={sceneData.time ? sceneData.time.slice(0, 16) : ''}
-                onChange={(e) => handleTimeChange(e.target.value)}
-              />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="duration">Duration (minutes):</label>
-              <input
-                type="number"
-                id="duration"
-                value={sceneData.duration || ''}
-                onChange={(e) => handleInputChange('duration', parseInt(e.target.value) || 0)}
-                placeholder="Enter duration in minutes"
-                min="1"
-              />
-            </div>
-
-            {/* Characters and Goals */}
-            <div className="form-section">
-              <h4>Characters & Goals</h4>
-              {Object.entries(sceneData.characters || {}).map(([characterName, characterData]) => (
-                <div key={characterName} className="character-goal">
-                  <div className="character-goal-header">
-                    <h5>{characterName}</h5>
-                    <button 
-                      type="button" 
-                      onClick={() => removeCharacter(characterName)}
-                      className="remove-button"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                  <div className="form-group">
-                    <label>Goal:</label>
-                    <input
-                      type="text"
-                      value={characterData.goal || ''}
-                      onChange={(e) => handleCharacterGoalChange(characterName, e.target.value)}
-                      placeholder="Enter character's goal for this scene"
-                    />
-                  </div>
+          <div className="form-section">
+            <h4>Who is in it, and what each is after</h4>
+            {Object.entries(people).map(([name, entry]) => (
+              <div key={name} className="character-goal">
+                <div className="character-goal-header">
+                  <h5>{name}</h5>
+                  <button type="button" onClick={() => removeCharacter(name)} className="remove-button">Remove</button>
                 </div>
-              ))}
-              
-              <div className="add-character">
-                <input
-                  type="text"
-                  value={newCharacterName}
-                  onChange={(e) => setNewCharacterName(e.target.value)}
-                  placeholder="Character name"
-                  onKeyPress={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      addCharacter(newCharacterName);
-                      setNewCharacterName('');
-                    }
-                  }}
-                />
-                <button 
-                  type="button" 
-                  onClick={() => {
-                    addCharacter(newCharacterName);
-                    setNewCharacterName('');
-                  }}
-                  className="add-button"
-                >
-                  Add Character
-                </button>
+                <div className="form-group">
+                  <textarea rows={2} className="one-line" aria-label={`${name}'s goal`} value={entry?.goal || ''} onChange={(e) => setGoal(name, e.target.value)} />
+                </div>
               </div>
-            </div>
+            ))}
+            {absent.length > 0 && (
+              <div className="add-character">
+                <select value="" aria-label="Add a character" onChange={(e) => addCharacter(e.target.value)}>
+                  <option value="" disabled>Add a character…</option>
+                  {absent.map(name => <option key={name} value={name}>{name}</option>)}
+                </select>
+              </div>
+            )}
+          </div>
 
-            {/* Action Order */}
-            <div className="form-group">
-              <label htmlFor="action_order">Action Order (comma-separated):</label>
-              <input
-                type="text"
-                id="action_order"
-                value={sceneData.action_order?.join(', ') || ''}
-                onChange={(e) => handleActionOrderChange(e.target.value)}
-                placeholder="Enter character names in order of action"
-              />
-              <small>Available characters: {Object.keys(sceneData.characters || {}).join(', ')}</small>
-            </div>
-
-            {/* Narrative */}
-            <div className="form-group">
-              <label htmlFor="pre_narrative">Pre-Narrative (Scene Setup):</label>
-              <textarea
-                id="pre_narrative"
-                value={sceneData.pre_narrative || ''}
-                onChange={(e) => handleInputChange('pre_narrative', e.target.value)}
-                placeholder="Describe the situation at the beginning of this scene"
-                rows="3"
-              />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="post_narrative">Post-Narrative (Scene Conclusion):</label>
-              <textarea
-                id="post_narrative"
-                value={sceneData.post_narrative || ''}
-                onChange={(e) => handleInputChange('post_narrative', e.target.value)}
-                placeholder="Describe the outcome or dominant theme at the end of this scene"
-                rows="3"
-              />
-            </div>
-
-            <div className="form-actions">
-              <button type="submit" className="submit-button">
-                Update Scene
-              </button>
-              <button type="button" onClick={handleCancel} className="cancel-button">
-                Keep Original
-              </button>
-            </div>
-          </form>
-        </div>
+          <div className="form-group">
+            <label htmlFor="action_order">Order of turns (a name may come more than once):</label>
+            <input type="text" id="action_order" value={order} onChange={(e) => { setFormError(''); setOrder(e.target.value); }} />
+          </div>
+          <div className="form-group">
+            <label htmlFor="pre_narrative">How it opens:</label>
+            <textarea id="pre_narrative" rows={3} value={scene.pre_narrative || ''} onChange={(e) => set('pre_narrative', e.target.value)} />
+          </div>
+          <div className="form-group">
+            <label htmlFor="post_narrative">Where it is planned to end:</label>
+            <textarea id="post_narrative" rows={3} value={scene.post_narrative || ''} onChange={(e) => set('post_narrative', e.target.value)} />
+          </div>
+          <div className="form-actions">
+            <button type="button" onClick={() => onChoice('original')} className="cancel-button">Play as written</button>
+            <button type="submit" className="add-button">Play with my changes</button>
+          </div>
+        </form>
       </div>
     </div>
   );
 }
 
-export default SceneChoiceModal; 
+export default SceneChoiceModal;

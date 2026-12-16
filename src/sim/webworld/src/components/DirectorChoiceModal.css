@@ -332,3 +332,27 @@
   color: #888;
   font-size: 0.8em;
 }
+.director-modal-content.wide {
+  width: 800px;
+}
+
+.director-modal-content h3 {
+  color: #fff;
+}
+
+.form-group textarea.one-line {
+  min-height: 0;
+}
+
+.add-character select {
+  padding: 6px;
+  background: #333;
+  border: 1px solid #444;
+  color: #fff;
+}
+
+.form-group input,
+.form-group textarea,
+.form-group select {
+  box-sizing: border-box;
+}

@@ -104,7 +104,7 @@ uv pip install --python .venv/bin/python -r src/requirements-local.txt
 NO_TTS=1 ./start-local.sh        # image server :5008, backend :8010, UI :3000
 ```
 
-Then open http://localhost:3000, click Initialize, pick a play, Load, and Run. Planning the first act takes a minute or two before anything appears.
+Then open http://localhost:3000, click Plays, pick a play, Load, and Run. Planning the first act takes a minute or two before anything appears.
 
 - `start-local.sh` reads API keys from `~/.config/secrets.env` if that file exists. `ELEVENLABS_API_KEY` enables voices; `NO_TTS=1` runs without them. Its warning about no server on port 5000 can be ignored when the parts are played by a hosted model.
 - The other providers listed in `src/plays/config.py` (Gemini, Grok, OpenRouter and others) worked in version 3.0 and have not been tried since the overhaul.
@@ -113,9 +113,11 @@ Then open http://localhost:3000, click Initialize, pick a play, Load, and Run. P
 
 ### Using the UI
 
-- **Step** lets one actor act; **Run** lets them go in turn; **Pause** stops at the end of the current action.
-- The tabs at upper left show each actor. **Explore** opens a deeper view of that actor's state, including a chat tab.
-- The **Director's chair** at lower right lets you choose for an actor at the act, scene, goal, task or action level.
+- **Step** plays one beat; **Run** goes on from beat to beat; **Pause** stops when the beat being played is over. The line under the buttons says where the play stands.
+- The tabs at upper left show each actor. **Explore** opens a deeper view of that actor's state.
+- The **Director's chair** at lower right lets you decide in the engine's place: acts and scenes for the whole cast, goals and actions for each actor (tasks too, in a play without a plan). The play stops and asks you; after ten minutes without an answer it goes on with its own choice. Its **Plan** tab shows what the director has settled and how far it has been played.
+- **Refresh** brings the characters and the plan back after the page has been reloaded.
+- Switched off for now, each with its reason in `src/sim/webworld/src/features.js`: the **Chat** tab (the engine plays a question as part of the play) and loading or saving the characters' memories.
 - If you don't like how a play is going, reload it. Every run is different.
 
 ### Plays and worlds
@@ -157,7 +159,7 @@ All of these read the run trace, written to `~/.local/share/alltheworldaplay/log
 ### Why
 
 - A testbed. For a play to be interesting, its actors have to stay interesting for longer than a chatbot does. That is my test for whether the cognitive side is worth anything.
-- Curiosity. Why does a simulated mind do what it does? The UI shows most of an actor's state at any moment (drives, emotions, plans, what it thinks of the others), and you can ask it.
+- Curiosity. Why does a simulated mind do what it does? The UI shows most of an actor's state at any moment (drives, emotions, plans, what it thinks of the others).
 - Writing your own plays and seeing what the cast makes of them.
 - It is fun.
 

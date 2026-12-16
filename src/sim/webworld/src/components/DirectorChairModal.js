@@ -146,6 +146,20 @@ function Plan({ plan }) {
           </ul>
         </div>
       )}
+      {Object.keys(plan.known || {}).length > 0 && (
+        <div className="plan-section">
+          <h4>What each has come to of the question</h4>
+          {Object.entries(plan.known).map(([name, known]) => <Field key={name} label={name}>{known}</Field>)}
+        </div>
+      )}
+      {(plan.marks || []).length > 0 && (
+        <div className="plan-section">
+          <h4>Marks on the people</h4>
+          <ul className="plan-list">
+            {plan.marks.map((m, i) => <li key={i}>{Object.values(m).filter(v => typeof v === 'string' && v).join('; ')}</li>)}
+          </ul>
+        </div>
+      )}
       {(plan.world || []).length > 0 && (
         <div className="plan-section">
           <h4>What this world has come to hold</h4>
@@ -176,12 +190,27 @@ function Plan({ plan }) {
   );
 }
 
-function DirectorChairModal({ characters, plan, onClose, sendCommand }) {
-  const controlTypes = ['Act', 'Scene', 'Goal', 'Task', 'Action'];
-  const [tab, setTab] = useState('controls');
+function Toggle({ label, chosenHere, onChange, off }) {
+  return (
+    <div className="control-row" title={off}>
+      <span className="control-label">{label}</span>
+      <button className={`control-toggle ${chosenHere && !off ? 'manual' : 'automatic'}`} disabled={!!off}
+        onClick={() => onChange(!chosenHere)}>{chosenHere && !off ? 'Manual' : 'Autonomous'}</button>
+    </div>
+  );
+}
+
+/** Which choices are made here and which by the engine, and the plan of the performance.
+ *  The engine asks about an act or a scene once for the whole cast, so those are one switch each. */
+function DirectorChairModal({ names, plan, manual, replay, onSave, onRefreshPlan, onClose }) {
+  const [tab, setTab] = useState(replay ? 'plan' : 'controls');
+  const [chosen, setChosen] = useState(manual);
+  // a planned play sets its tasks from the scene and never asks about them
+  const planned = !!(plan && (plan.act_count || plan.acts?.length || plan.question?.text || plan.question?.question));
+  const set = (level, name, value) => setChosen({ ...chosen, [level]: { ...chosen[level], [name]: value } });
 
   // the plan is sent whenever it changes; ask once on opening, for a page loaded after the last change
-  useEffect(() => { sendCommand('get_plan'); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!replay) onRefreshPlan(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="director-chair-modal">
@@ -189,57 +218,43 @@ function DirectorChairModal({ characters, plan, onClose, sendCommand }) {
         <div className="director-chair-header">
           <h3>Director's Chair</h3>
           <div>
-            {tab === 'controls' && <button onClick={() => {
-              const autonomySettings = {};
-              Object.values(characters).forEach(character => {
-                autonomySettings[character.name] = {
-                  act: document.querySelector(`[data-character="${character.name}"][data-control="Act"]`).classList.contains('automatic'),
-                  scene: document.querySelector(`[data-character="${character.name}"][data-control="Scene"]`).classList.contains('automatic'),
-                  goal: document.querySelector(`[data-character="${character.name}"][data-control="Goal"]`).classList.contains('automatic'),
-                  task: document.querySelector(`[data-character="${character.name}"][data-control="Task"]`).classList.contains('automatic'),
-                  action: document.querySelector(`[data-character="${character.name}"][data-control="Action"]`).classList.contains('automatic')
-                };
-              });
-              sendCommand('set_autonomy', { autonomy: autonomySettings });
-              onClose();
-            }}>Save</button>}
-            {tab === 'plan' && <button onClick={() => sendCommand('get_plan')}>Refresh</button>}
+            {tab === 'controls' && <button onClick={() => { onSave(chosen); onClose(); }}>Save</button>}
+            {tab === 'plan' && !replay && <button onClick={onRefreshPlan}>Refresh</button>}
             <button onClick={onClose}>×</button>
           </div>
         </div>
 
         <div className="director-chair-tabs">
-          <button className={tab === 'controls' ? 'active' : ''} onClick={() => setTab('controls')}>Controls</button>
+          <button className={tab === 'controls' ? 'active' : ''} disabled={replay} title={replay ? 'Not in a replay' : undefined}
+            onClick={() => setTab('controls')}>Controls</button>
           <button className={tab === 'plan' ? 'active' : ''} onClick={() => setTab('plan')}>Plan</button>
         </div>
 
-        {/* kept mounted while the plan is shown: the toggles hold their own state */}
-        <div className="character-columns" style={{ display: tab === 'controls' ? undefined : 'none' }}>
-          {Object.values(characters).map(character => (
-            <div key={character.name} className="character-column">
-              <div className="character-name">{character.name}</div>
+        {tab === 'controls' && <>
+          <p className="chair-note">
+            Where you choose "Manual" the play stops and asks you. After ten minutes without an answer it goes on with its own choice.
+          </p>
+          <div className="character-columns">
+            <div className="character-column">
+              <div className="character-name">The whole cast</div>
               <div className="control-buttons">
-                {controlTypes.map(controlType => (
-                  <div key={controlType} className="control-row">
-                    <span className="control-label">{controlType}</span>
-                    <button
-                      className="control-toggle automatic"
-                      data-character={character.name}
-                      data-control={controlType}
-                      onClick={(e) => {
-                        e.target.classList.toggle('automatic');
-                        e.target.classList.toggle('manual');
-                        e.target.textContent = e.target.classList.contains('automatic') ? 'Autonomous' : 'Manual';
-                      }}
-                    >
-                      Autonomous
-                    </button>
-                  </div>
-                ))}
+                <Toggle label="Act" chosenHere={chosen.act} onChange={(v) => setChosen({ ...chosen, act: v })} />
+                <Toggle label="Scene" chosenHere={chosen.scene} onChange={(v) => setChosen({ ...chosen, scene: v })} />
               </div>
             </div>
-          ))}
-        </div>
+            {names.map(name => (
+              <div key={name} className="character-column">
+                <div className="character-name">{name}</div>
+                <div className="control-buttons">
+                  <Toggle label="Goal" chosenHere={!!chosen.goal[name]} onChange={(v) => set('goal', name, v)} />
+                  <Toggle label="Task" chosenHere={!!chosen.task[name]} onChange={(v) => set('task', name, v)}
+                    off={planned ? 'Only in a play without a plan: in this one the scene sets the tasks' : undefined} />
+                  <Toggle label="Action" chosenHere={!!chosen.action[name]} onChange={(v) => set('action', name, v)} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </>}
 
         {tab === 'plan' && <Plan plan={plan} />}
       </div>

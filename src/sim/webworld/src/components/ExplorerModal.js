@@ -1,109 +1,53 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import './ExplorerModal.css';
+import OFF from '../features';
 
-function ExplorerModal({ character, sessionId, lastState, onClose, sendCommand, sendReplayEvent }) {
-  const [explorerState, setExplorerState] = useState(lastState);
-  const [error, setError] = useState(null);
-  const [activeTab, setActiveTab] = useState('core');
+const TABS = [['core', 'Core State'], ['memory', 'Memory'], ['social', 'Social'], ['cognitive', 'Cognitive'],
+              ['signals', 'Signals'], ['debug', 'Debug'], ['chat', 'Chat']];
+
+const SIGNALS = { chance: '✓ Opportunity', eased: '✓ Eased', given_up: '✗ Given up', threat: '⚠ Threat' };
+
+function Decision({ decision }) {
+  if (typeof decision !== 'object') return <div className="decision-item">{decision}</div>;
+  return (
+    <div className="decision-item">
+      <div>{decision.decision}</div>
+      {decision.choices?.map((choice, i) => (
+        <div key={i} className={choice === decision.choice ? 'decision-taken' : 'decision-left'}>
+          {choice === decision.choice ? '★ ' : '• '}{choice}
+        </div>
+      ))}
+      {decision.choice && !decision.choices?.includes(decision.choice) && <div className="decision-taken">★ {decision.choice}</div>}
+      {decision.drive_denied && <div className="decision-left">At the cost of: {decision.drive_denied}</div>}
+      {decision.reason && <div className="decision-left">Reason: {decision.reason}</div>}
+    </div>
+  );
+}
+
+/** What a character is, wants and knows, as the engine last told it (Character.get_explorer_state). */
+function ExplorerModal({ character, tab, replay, onTab, onRefresh, onChat, onClose }) {
   const [chatInput, setChatInput] = useState('');
-  const [chatOutput, setChatOutput] = useState(character?.chatOutput || '');
-
-  useEffect(() => {
-    // Update state when lastState changes
-    if (lastState) {
-      setExplorerState(lastState);
-    }
-  }, [lastState]);
-
-  // Add effect to update chat output when character.chatOutput changes
-  useEffect(() => {
-    if (character?.chatOutput) {
-      setChatOutput(prev => prev ? `${prev}\n${character.chatOutput}` : character.chatOutput);
-    }
-  }, [character?.chatOutput]);
-
-  const refreshData = async () => {
-    try {
-      await sendCommand('get_character_details', { name: character.name });
-    } catch (e) {
-      setError(`Error refreshing data: ${e.message}`);
-    }
-  };
-
-  const handleTabClick = (tabName) => {
-    setActiveTab(tabName);
-    
-    sendReplayEvent('setExplorerTab', {
-      characterName: character.name,
-      tabName: tabName
-    });
-  };
-
-  const handleClose = () => {
-    onClose();
-    sendReplayEvent('setShowExplorer', { 
-      characterName: character.name,
-      show: false 
-    });
-  };
-
-  if (error) return <div className="error">{error}</div>;
-  if (!explorerState) return <div>Loading...</div>;
+  const explorerState = character.explorer_state;
+  const activeTab = tab || 'core';
+  const chatOff = replay ? 'Not in a replay' : OFF.chat;
 
   return (
     <div className="explorer-modal">
       <div className="modal-header">
         <h2>{character.name} State Explorer</h2>
         <div>
-          <button onClick={refreshData}>Refresh</button>
-          <button onClick={handleClose}>Close</button>
+          <button onClick={onRefresh}>Refresh</button>
+          <button onClick={onClose}>Close</button>
         </div>
       </div>
 
       <div className="tab-bar">
-        <button 
-          className={activeTab === 'core' ? 'active' : ''} 
-          onClick={() => handleTabClick('core')}
-        >
-          Core State
-        </button>
-        <button 
-          className={activeTab === 'memory' ? 'active' : ''} 
-          onClick={() => handleTabClick('memory')}
-        >
-          Memory
-        </button>
-        <button 
-          className={activeTab === 'debug' ? 'active' : ''} 
-          onClick={() => handleTabClick('debug')}
-        >
-          Debug
-        </button>
-        <button 
-          className={activeTab === 'social' ? 'active' : ''} 
-          onClick={() => handleTabClick('social')}
-        >
-          Social
-        </button>
-        <button 
-          className={activeTab === 'cognitive' ? 'active' : ''} 
-          onClick={() => handleTabClick('cognitive')}
-        >
-          Cognitive
-        </button>
-        <button 
-          className={activeTab === 'signals' ? 'active' : ''} 
-          onClick={() => handleTabClick('signals')}
-        >
-          Signals
-        </button>
-        <button 
-          className={activeTab === 'chat' ? 'active' : ''} 
-          onClick={() => handleTabClick('chat')}
-        >
-          Chat
-        </button>
+        {TABS.map(([key, label]) => (
+          <button key={key} className={activeTab === key ? 'active' : ''} onClick={() => onTab(key)}
+            disabled={key === 'chat' && !!chatOff} title={key === 'chat' && chatOff ? chatOff : undefined}>{label}</button>
+        ))}
       </div>
+      {!explorerState && <div>Asking the engine; while it is loading or planning this can take some minutes.</div>}
 
       <div className="modal-content">
         {activeTab === 'core' && explorerState && (
@@ -125,8 +69,8 @@ function ExplorerModal({ character, sessionId, lastState, onClose, sendCommand, 
                 const n = explorerState.debug?.narrative || {};
                 return (
                   <>
-                    <div>Scene: {n.scene ? `${n.scene.number ?? ''} ${n.scene.title || ''}${n.scene.location ? ' @ ' + n.scene.location : ''}` : 'None'}</div>
-                    <div>Act: {n.act ? `${n.act.number ?? ''} ${n.act.title || ''}` : 'None'}</div>
+                    <div>Scene: {n.scene?.number ? `${n.scene.number} ${n.scene.title || ''}${n.scene.location ? ' @ ' + n.scene.location : ''}` : 'None'}</div>
+                    <div>Act: {n.act?.number ? `${n.act.number} ${n.act.title || ''}` : 'None'}</div>
                     <div>Goal: {f.goal ? `${f.goal.name} (progress ${f.goal.progress})` : 'None'}</div>
                     <div>Task: {f.task ? `${f.task.name} (progress ${f.task.progress}, ${f.task.acts_done} acts)` : 'None'}</div>
                     <div>Task stack: {f.task_stack?.length ? f.task_stack.join(' > ') : 'empty'}</div>
@@ -153,9 +97,7 @@ function ExplorerModal({ character, sessionId, lastState, onClose, sendCommand, 
             <div className="decisions-list">
               {explorerState.decisions?.length > 0 ? (
                 explorerState.decisions.map((decision, i) => (
-                  <div key={i} className="decision-item">
-                    {typeof decision === 'object' ? JSON.stringify(decision) : decision}
-                  </div>
+                  <Decision key={i} decision={decision} />
                 ))
               ) : (
                 <div className="no-decisions">No decisions made yet</div>
@@ -164,6 +106,11 @@ function ExplorerModal({ character, sessionId, lastState, onClose, sendCommand, 
 
             <h4>Emotional Stance</h4>
             <div className="action-details">{explorerState.emotional_stance || 'None'}</div>
+
+            {explorerState.debug?.body && <>
+              <h4>Body</h4>
+              <div className="action-details">{explorerState.debug.body}</div>
+            </>}
 
             <h4>Recent Perceptions</h4>
             <div className="perceptions-list">
@@ -216,7 +163,7 @@ function ExplorerModal({ character, sessionId, lastState, onClose, sendCommand, 
           </div>
         )}
 
-        {activeTab === 'debug' && (
+        {activeTab === 'debug' && explorerState && (
           <div className="debug-state">
             <h4>Recent LLM Calls{explorerState.debug?.llm_calls?.failed ? ` (${explorerState.debug.llm_calls.failed} failed)` : ''}</h4>
             <div className="llm-calls-list">
@@ -228,6 +175,13 @@ function ExplorerModal({ character, sessionId, lastState, onClose, sendCommand, 
                   </div>
                 ))
               ) : <div>No calls recorded</div>}
+            </div>
+
+            <h4>Lately, in the world</h4>
+            <div className="action-details">
+              {explorerState.debug?.recent_events?.length
+                ? explorerState.debug.recent_events.map((event, i) => <div key={i}>{typeof event === 'string' ? event : JSON.stringify(event)}</div>)
+                : 'nothing'}
             </div>
 
             <h4>Memory</h4>
@@ -333,21 +287,15 @@ function ExplorerModal({ character, sessionId, lastState, onClose, sendCommand, 
                 <div key={i} className="signal-cluster">
                   <div className="cluster-header">
                     <span className="cluster-type">
-                      {({chance: '✓ Opportunity', eased: '✓ Eased', given_up: '✗ Given up', threat: '⚠ Threat'})[(cluster.type || '').toLowerCase()] || cluster.type || '?'}
+                      {SIGNALS[(cluster.type || '').toLowerCase()] || cluster.type || '?'}
                     </span>
                     <span className="cluster-metrics">
-                      Score: {cluster.score?.toFixed(1)}
+                      Strength: {cluster.score?.toFixed(2)}
                     </span>
                   </div>
                   <div className="cluster-text">{cluster.text}</div>
                   <div className="cluster-drive">
                     Drives: {Array.isArray(cluster.drives) ? cluster.drives.join(', ') : cluster.drive}
-                  </div>
-                  <div className="cluster-signals">
-                    Related signals:
-                    {cluster.signals?.map((signal, j) => (
-                      <div key={j} className="signal-item">• {signal}</div>
-                    ))}
                   </div>
                   <div className="cluster-time">
                     Last seen: {new Date(cluster.last_seen).toLocaleString()}
@@ -358,34 +306,14 @@ function ExplorerModal({ character, sessionId, lastState, onClose, sendCommand, 
           </div>
         )}
 
-        {activeTab === 'chat' && (
+        {activeTab === 'chat' && !chatOff && (
           <div className="chat-interface">
-            <textarea
-              className="chat-output"
-              value={chatOutput}
-              readOnly
-              placeholder="Chat responses will appear here..."
-            />
-            <textarea
-              className="chat-input"
-              value={chatInput}
-              onChange={(e) => setChatInput(e.target.value)}
-              placeholder="Type your message..."
-            />
-            <button
-              className="chat-send-button"
-              onClick={() => {
-                if (chatInput.trim()) {
-                  sendCommand('inject', { 
-                    target: character.name,
-                    text: chatInput
-                  });
-                  setChatInput('');
-                }
-              }}
-            >
-              Send
-            </button>
+            <textarea className="chat-output" value={(character.chat || []).join('\n')} readOnly
+              placeholder="What is said here appears here…" />
+            <textarea className="chat-input" value={chatInput} onChange={(e) => setChatInput(e.target.value)}
+              placeholder="Type your message…" />
+            <button className="chat-send-button" disabled={!chatInput.trim()}
+              onClick={() => { onChat(character.name, chatInput.trim()); setChatInput(''); }}>Send</button>
           </div>
         )}
       </div>
