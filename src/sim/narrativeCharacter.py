@@ -223,6 +223,60 @@ Answer in these lines only, each in your own voice, in a sentence or two, and le
     def pursuit_text(self):
         return '\n'.join(f"- {self.PURSUIT_WORDS[t]}: {self.pursuit[t]}" for t in self.PURSUIT_TAGS if self.pursuit.get(t))
 
+    ASIDE = """You are {name}, a character in an improvised play. The play has stopped for you alone: someone who watches it, who is in none of it, has a question for you. No one in the play hears the question or your answer, and you will not remember being asked.
+
+Who you are:
+{who}
+
+What drives you, most pressing first:
+{drives}
+
+What you are privately after:
+{pursuit}
+
+How you feel: {feeling}
+
+Where things stand, as you know it:
+{now}
+
+What you have lived through here, as you saw and heard it:
+{lived}
+
+The talk in your hearing, the latest last:
+{talk}
+
+How you see the others:
+{others}
+{before}
+The question: {question}
+
+- Answer as yourself, in your own way of talking, and answer what is asked. To this listener you have no reason to hide anything: where you are asked why, give the real reason, also one you would admit to nobody in the play.
+- Say only what is given above, or what you make of it. Where it does not say, you do not know: say so, and make up nothing about the place, what has happened or your own life.
+- One to four sentences, only what is heard.
+
+Reply with your words and nothing else."""
+
+    def answer_viewer(self, question):
+        """The answer to a question from someone who watches the play. It is outside the play: it reads what the
+        character is, wants and knows, and changes nothing that the play, its record or any other prompt reads.
+        The questions so far are kept only here, for the next one."""
+        asked = self.__dict__.setdefault('_asides', [])
+        known = [m for m in self.actor_models.known_actors.values() if m.name != 'Viewer']
+        prompt = self.ASIDE.format(
+            name=self.name, who=self.get_character_description(), drives=drives.drive_lines(self),
+            pursuit=self.pursuit_text() or 'Nothing settled yet.', feeling=self.emotionalStance.to_string() if getattr(self, 'emotionalStance', None) else 'calm',
+            now=record.seen_by(self), lived=self.lived(30) or 'Nothing yet: it is only beginning.',
+            talk='\n'.join((self.context.talk_heard(self) or '').splitlines()[-20:]) or 'Nothing yet.',
+            others='\n'.join(f'- {m.name}: {m.relationship or "nothing yet"}' for m in known) or '- nobody',
+            before=('\nWhat you have already been asked, and said:\n' + '\n'.join(f'{q}\n{self.name}: {a}' for q, a in asked[-6:]) + '\n') if asked else '',
+            question=question)
+        for name in (getattr(self, 'unknown_names', None) or ()):   # a name it has not heard is not its to use
+            prompt = re.sub(rf'\b{re.escape(name)}\b', 'the stranger', prompt)
+        answer = (self.llm.ask({}, [UserMessage(content=prompt)], tag='viewer_chat', temp=0.7, stops=['</end>'], max_tokens=400) or '').strip()
+        if answer:
+            asked.append((question, answer))
+        return answer
+
     async def write_narrative(self, play_file_content:dict, map_file_content:str, central_narrative:CentralNarrative):
 
         system_prompt = """You are a seasoned writer designing a {{$act_count}} act narrative arc for a 30 minute screenplay.

@@ -3401,7 +3401,11 @@ End your response with: </end>""")], tag='plan_serves_drives', temp=0.1, stops=[
                         return scene_data
                     else: 
                         new_scene["time"] = scene_time # update the time field with the validated datetime object
-                        return new_scene
+                        # the act's plan holds this scene: it is changed there, not replaced by a copy
+                        # (what an edited scene came to was written on the copy, and the plan still read 'planned')
+                        scene_data.clear()
+                        scene_data.update(new_scene)
+                        return scene_data
                 else:
                     # If UI just confirmed without changes
                     return scene_data

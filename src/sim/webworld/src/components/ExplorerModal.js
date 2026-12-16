@@ -80,6 +80,13 @@ function ExplorerModal({ character, tab, replay, onTab, onRefresh, onChat, onClo
               })()}
             </div>
 
+            {explorerState.pursuit?.length > 0 && <>
+              <h4>What {character.name} is privately after</h4>
+              <div className="action-details">
+                {explorerState.pursuit.map(({ label, text }) => <div key={label} className="pursuit-line"><b>{label}:</b> {text}</div>)}
+              </div>
+            </>}
+
             <h4>Drives</h4>
             <div className="drives-list">
               {explorerState.drives?.map((drive, i) => (
@@ -309,7 +316,7 @@ function ExplorerModal({ character, tab, replay, onTab, onRefresh, onChat, onClo
         {activeTab === 'chat' && !chatOff && (
           <div className="chat-interface">
             <textarea className="chat-output" value={(character.chat || []).join('\n')} readOnly
-              placeholder="What is said here appears here…" />
+              placeholder="Answered outside the play: nobody in it hears, and nothing of it is kept." />
             <textarea className="chat-input" value={chatInput} onChange={(e) => setChatInput(e.target.value)}
               placeholder="Type your message…" />
             <button className="chat-send-button" disabled={!chatInput.trim()}

@@ -54,6 +54,7 @@ if os.environ.get('ATWAP_LINE_LLM'):
     line_server_name, line_model_name = os.environ['ATWAP_LINE_LLM'], os.environ.get('ATWAP_LINE_MODEL') or None
 if line_server_name != 'none':
     tag_servers['character.say'] = (line_server_name, line_model_name)
+    tag_servers['viewer_chat'] = (line_server_name, line_model_name)   # a viewer's question, answered in the same voice (NarrativeCharacter.answer_viewer)
 # With a planner, it also keeps the world and plans each character's part (utils/llm_api.py
 # PLAN_GROUPS: 'world', 'character'), so a local acting model writes only the lines.
 # ATWAP_PLAN_GROUPS=none sends it only the play's plan; 'world' or 'character' one of the two.

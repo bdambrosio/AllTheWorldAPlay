@@ -4058,6 +4058,9 @@ end your response with:
                 'reason': last_act.reason if last_act else ''
             },
             'decisions': self.decisions or [],  # ADD THIS LINE
+            # what it is privately after in this act, in its own words (NarrativeCharacter.settle_pursuit)
+            'pursuit': [{'label': self.PURSUIT_WORDS[t], 'text': self.pursuit[t]} for t in self.PURSUIT_TAGS if self.pursuit.get(t)]
+                       if getattr(self, 'pursuit', None) else [],
             'drives': [{'text': drive.text or '', 'activation': drive.activation} for drive in drives.ranked(self)],
             # raw percept log, newest first (this was mislabelled 'emotional_state')
             'percepts': [

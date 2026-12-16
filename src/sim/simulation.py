@@ -475,31 +475,22 @@ class SimulationServer:
             raise  # process_command reports it
          
     async def inject_cmd(self, command):
-        """Route inject command using watcher pattern from worldsim"""
+        """A question from whoever is watching, to one character: answered outside the play
+        (NarrativeCharacter.answer_viewer), so that nothing of it is in the play or its record.
+        (It was played as a line by a 'Viewer' put on the stage: everyone there heard it, the clock
+        moved, and it went into the transcript and the book.)"""
+        name, text = (command.get('target') or '').strip(), (command.get('text') or '').strip()
         try:
-            target_name = command.get('target')
-            target,_ = self.sim_context.resolve_character(target_name.strip())
-            if target is None:
-                raise ValueError(f"Target {target_name} not found")
-            text = command.get('text')
-            Viewer = self.sim_context.get_npc_by_name('Viewer', create_if_missing=True)
-
-            # does an npc have a task or goal? - acts say will handle this automagically
-            task = Task(name='idle', description='inject', reason='inject', start_time=self.sim_context.simulation_time, duration=1, termination=f'talked to {target_name}', goal=None, actors=[Viewer, target])
-            Viewer.focus_task.push(task)
-            await Viewer.act_on_action(Act(mode='Say', action=text, actors=[Viewer, target], reason='inject', duration=1, source=None, target=[target]), task)
-            Viewer.focus_task.pop()
-            await asyncio.sleep(0.1)
-            await self.send_result({
-                'type': 'inject',
-                'message': f'{Viewer.name} injects {target.name}: {text}'
-            })
-
+            character = self.sim_context.get_actor_or_npc_by_name(name) if self.sim_context else None
+            if character is None:
+                raise ValueError(f'{name or "nobody"} is not in this play')
+            answer = await asyncio.to_thread(character.answer_viewer, text)
+            if not answer:
+                raise ValueError(f'{name} gave no answer')
+            await self.send_result({'type': 'chat_response', 'char_name': name, 'text': answer})
         except Exception as e:
-            logger.error(f"Error in simulation inject: {e}")
-            logger.error(f"Traceback:\n{traceback.format_exc()}")
-            raise  # process_command reports it
-        
+            logger.error(f"Error in viewer's question: {e}\n{traceback.format_exc()}")
+            await self.send_result({'type': 'error', 'error': f'Chat: {e}'})
 
     async def _show_map(self):
         """Show the map in a matplotlib window, pumping its GUI events cooperatively."""
@@ -525,7 +516,7 @@ class SimulationServer:
     def get_character_states_cmd(self):
         """Get current state of all characters including explorer state"""
         states = {}
-        for char in self.sim_context.actors:
+        for char in self.sim_context.actors + self.sim_context.extras:
             state = char.to_json()
             state['explorer_state'] = char.get_explorer_state()  # Added here
             states[char.name] = state
@@ -579,7 +570,7 @@ class SimulationServer:
                 await asyncio.sleep(0.1)
                 return
             elif cmd_name == 'inject':
-                await self.inject_cmd(command)
+                asyncio.create_task(self.inject_cmd(command))   # the play goes on, and Pause is heard, while it is answered
                 await asyncio.sleep(0.1)
                 return
             elif cmd_name == 'get_character_details':

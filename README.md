@@ -114,10 +114,10 @@ Then open http://localhost:3000, click Plays, pick a play, Load, and Run. Planni
 ### Using the UI
 
 - **Step** plays one beat; **Run** goes on from beat to beat; **Pause** stops when the beat being played is over. The line under the buttons says where the play stands.
-- The tabs at upper left show each actor. **Explore** opens a deeper view of that actor's state.
+- The tabs at upper left show each actor. **Explore** opens a deeper view of that actor's state, including a chat tab: what you ask there is answered outside the play, and nobody in it hears.
 - The **Director's chair** at lower right lets you decide in the engine's place: acts and scenes for the whole cast, goals and actions for each actor (tasks too, in a play without a plan). The play stops and asks you; after ten minutes without an answer it goes on with its own choice. Its **Plan** tab shows what the director has settled and how far it has been played.
 - **Refresh** brings the characters and the plan back after the page has been reloaded.
-- Switched off for now, each with its reason in `src/sim/webworld/src/features.js`: the **Chat** tab (the engine plays a question as part of the play) and loading or saving the characters' memories.
+- Loading and saving the characters' memories is switched off for now (`src/sim/webworld/src/features.js` says why).
 - If you don't like how a play is going, reload it. Every run is different.
 
 ### Plays and worlds
@@ -159,7 +159,7 @@ All of these read the run trace, written to `~/.local/share/alltheworldaplay/log
 ### Why
 
 - A testbed. For a play to be interesting, its actors have to stay interesting for longer than a chatbot does. That is my test for whether the cognitive side is worth anything.
-- Curiosity. Why does a simulated mind do what it does? The UI shows most of an actor's state at any moment (drives, emotions, plans, what it thinks of the others).
+- Curiosity. Why does a simulated mind do what it does? The UI shows most of an actor's state at any moment (drives, emotions, plans, what it thinks of the others), and you can ask it.
 - Writing your own plays and seeing what the cast makes of them.
 - It is fun.
 
