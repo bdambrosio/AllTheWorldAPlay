@@ -32,24 +32,28 @@ if os.environ.get('ATWAP_LLM'):
 # set-up) is written by this server whatever plays the parts: a small local model, given the
 # same characters and drives, planned berries, boar, wolf and left out the play's mystery.
 # The calls are named in utils/llm_api.py PLAN_TAGS. None, or ATWAP_PLAN_LLM=same: no planner.
-# Claude Opus 5.5 plans and resolves what deeds and lines do (the 'haiku' server is the Anthropic
-# path; needs CLAUDE_API_KEY or ANTHROPIC_API_KEY). On 225 recorded deeds (2026-11-20,
-# logs/review-20261120/resolver) it was the cleanest of Opus, GPT-6.2 Sol and Sonnet 5.5.
-# ATWAP_PLAN_LLM=sol puts Sol back.
+# Claude Sonnet 5.5 plans, rules on set-ups, deeds and lines, and decides what each character does in a talk (the
+# 'haiku' server is the Anthropic path; needs CLAUDE_API_KEY or ANTHROPIC_API_KEY).
 plan_server_name = 'haiku'
-plan_model_name = 'claude-opus-5-5'
+plan_model_name = 'claude-sonnet-5-5'
 if os.environ.get('ATWAP_PLAN_LLM'):
     plan_server_name = os.environ['ATWAP_PLAN_LLM']
     plan_model_name = os.environ.get('ATWAP_PLAN_MODEL') or None
 if plan_server_name in ('same', 'none', '') or (plan_server_name == server_name and (plan_model_name or model_name) == model_name):
     plan_server_name = None   # the same server with another model named is a planner (GLM-5.3 planning for GLM-5.3-Flash)
-# A call with a server of its own (utils/llm_api.py own): the ruling on a line and its deed goes to GPT-6.2 Sol
-# (needs OPENAI_API_KEY; effort ATWAP_SOL_EFFORT, 'low'). It was three quarters of a play's cost on Opus, and on 24
-# recorded lines Sol ruled as soundly (2026-11-23, logs/review-20261123/cost). ATWAP_SAY_LLM=plan sends it back to
-# the planner; any other server name sends it there (ATWAP_SAY_MODEL names a model).
-tag_servers = {'stage.resolve_say': ('sol', None)}
-if os.environ.get('ATWAP_SAY_LLM'):
-    tag_servers = {} if os.environ['ATWAP_SAY_LLM'] in ('plan', 'same', 'none') else {'stage.resolve_say': (os.environ['ATWAP_SAY_LLM'], os.environ.get('ATWAP_SAY_MODEL') or None)}
+# Calls with a server of their own (utils/llm_api.py own), whatever plays and whatever plans.
+tag_servers = {}
+# The ruling on a line and its deed goes to the planner, unless ATWAP_SAY_LLM names another server (ATWAP_SAY_MODEL a model).
+if os.environ.get('ATWAP_SAY_LLM', 'plan') not in ('plan', 'same', 'none', ''):
+    tag_servers['stage.resolve_say'] = (os.environ['ATWAP_SAY_LLM'], os.environ.get('ATWAP_SAY_MODEL') or None)
+# Who says the lines: the actor, given everything, writes a brief, and the character, given the brief, its voice and the
+# talk, says it (Character.say_brief), on GLM-5.3 on Fireworks. ATWAP_LINE_LLM names another server (ATWAP_LINE_MODEL a
+# model); ATWAP_LINE_LLM=none: one call does both.
+line_server_name, line_model_name = 'fireworks', 'accounts/fireworks/models/glm-5p3'
+if os.environ.get('ATWAP_LINE_LLM'):
+    line_server_name, line_model_name = os.environ['ATWAP_LINE_LLM'], os.environ.get('ATWAP_LINE_MODEL') or None
+if line_server_name != 'none':
+    tag_servers['character.say'] = (line_server_name, line_model_name)
 # With a planner, it also keeps the world and plans each character's part (utils/llm_api.py
 # PLAN_GROUPS: 'world', 'character'), so a local acting model writes only the lines.
 # ATWAP_PLAN_GROUPS=none sends it only the play's plan; 'world' or 'character' one of the two.

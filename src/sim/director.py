@@ -77,6 +77,7 @@ Write five answers the standing question could have tonight.
 - It contradicts nothing in the sketch: what each person knows and remembers, who is a stranger to whom, what the setting says is and is not here. Where the sketch says a person does not remember a stretch of time, the answer may settle one thing that happened in it, and no more time than that is lost.
 - What these people can do about it is done here: with these places, what can be done at them, the dangers and needs this world has, and each other. Nothing turns on a gate, a hearing, money or a person beyond the places listed.
 - It can be shown here: it needs nothing but the places listed, what can be done at them, things small enough to be handled, and people who can be met. Where the setting is itself out of the ordinary, the answer may be out of the ordinary in that setting's own way, and only as something a person standing there sees or hears. No other worlds, copies of people, or time that runs differently.
+- It gives these people something to act on, whether or not anyone else is here: a thing here that can be sought, used, changed, kept or refused, and that makes a difference to what they want. An answer that only says what is absent leaves them nothing to do.
 - It can be found a part at a time, from things and traces at the places listed, and not from one paper or one telling. {person_rule}
 - The five are five different plays, not one told five ways: they differ in what this place is to these people and in what they would have to live with. If two could be the same play with a detail changed, replace one.
 
@@ -227,11 +228,11 @@ _pool = {}
 
 def _backends(context):
     """[(name, llm, tag)]: the play's own planner, and any others named in ATWAP_DIRECTOR_LLMS
-    (server names as utils/llm_api.LLM takes them, e.g. 'fireworks,haiku,sol'). Several models
+    (server names as utils/llm_api.LLM takes them, e.g. 'fireworks,haiku'). Several models
     write the candidates so that no one model's favourite reading is every night's play."""
     from utils import llm_api
     out = [('planner', context.llm, 'director.answers')]
-    for name in [n.strip() for n in os.environ.get('ATWAP_DIRECTOR_LLMS', 'fireworks,haiku').split(',') if n.strip()]:
+    for name in [n.strip() for n in os.environ.get('ATWAP_DIRECTOR_LLMS', 'fireworks').split(',') if n.strip()]:
         try:
             if name not in _pool:
                 _pool[name] = llm_api.LLM(name)

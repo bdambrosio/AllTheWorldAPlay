@@ -2776,7 +2776,12 @@ End your response with:
         emotionalState = self.emotionalStance
 
         scene_notes = self.scene_brief()
-        idle = self is not from_actor and self._idle_turn()
+        # the actor decides and the character says it, where the character has a model of its own (plays/config.py tag_servers)
+        split = self is not from_actor and from_actor.name != 'Viewer' and llm_api.own('character.say') is not None
+        if split:
+            line_field = '<response>the words {{$name}} says, and nothing else</response>'
+            assert prompt_string.count(line_field) == 1
+            prompt[1] = UserMessage(content=prompt_string.replace('Respond with this XML only:', self.BRIEF_ASK.replace('{name}', self.name) + 'Respond with this XML only:').replace(line_field, self.BRIEF_FIELDS))
         # who else hears the answer and may be the one it is said to
         third = [] if self is from_actor else [c for c in self.hearers(from_actor) if c is not self]
         others = ' or '.join(c.name for c in third)
@@ -2784,8 +2789,8 @@ End your response with:
             'speaker': speaker,
             # the actor's own account of its moves with this person, which it rewrites with each turn (docs/performance-model.md)
             'other': other_name, 'tried': self.tried_with.get(other_name) or 'Nothing yet: this is your first move on it.',
-            'say_limit': "25 words at most, as this person talks at ease" if idle else stage.say_limit(self),
-            'way': (self.IDLE_LINE if idle else self.WAYS).replace('{name}', self.name),
+            'say_limit': stage.say_limit(self),
+            'way': self.WAYS.replace('{name}', self.name),
             'character': self.get_character_description(),
             'emotionalState': emotionalState.to_definition(),
             'statement': f'{from_actor.name}: {message}' if self is not from_actor else message,
@@ -2803,8 +2808,12 @@ End your response with:
             'also_here': self.ALSO_HERE.format(others=others, speaker=speaker) if others else '',
             'to_rule': self.TO_RULE.format(name=self.name, others=others, speaker=speaker) if others else '',
             'to_field': self.TO_FIELD.format(others=others, speaker=speaker) if others else '',
-            }, prompt, tag='generate_dialog_turn', temp=0.8, stops=['</end>'], max_tokens=300)
-        response = xml.find('<response>', answer_xml)
+            }, prompt, tag='generate_dialog_turn', temp=0.8, stops=['</end>'], max_tokens=400 if split else 300)
+        if split:
+            named = ' '.join((xml.find('<to>', answer_xml) or '').split()).strip(' .').lower()
+            response = self.say_brief(answer_xml, from_actor, message, stage.say_limit(self), to=next((c for c in third if c.name.lower() == named), None))
+        else:
+            response = xml.find('<response>', answer_xml)
         # The line ends where anything that is not the line begins. (One model closed its
         # response with the reason's tag, and 'Polite deferral, no commitment yet' was spoken
         # aloud three times in a scene.)
@@ -2857,35 +2866,72 @@ End your response with:
     # deals and demands: 'Deal', 'fair trade', 'say it plain', from both, for eleven scenes.)
     WAYS = ("- {name} is after something ('what_you_are_after'), and is also a person, with a past and a nature ('your_character') "
             "that get in the way of asking for it straight. There are more ways to go at a thing than pressing for it: teasing, charm, "
-            "confiding something, doing the other a good turn, giving a little to get a little, changing the subject, going quiet. "
-            "Choose the way {name} would choose with this listener now, and not the way of {name}'s own last two lines.")
-    # Once in a scene, a line that is for nothing: where a card's 'chatty, philosophical' or
-    # 'budding scientist' can be heard. (No line was ever asked for but as a move toward a goal.)
-    IDLE_LINE = ("- This one line is not for anything. For a moment the pressure is off, and {name} says what crosses {name}'s mind, "
-                 "in {name}'s most usual voice ('How you speak'): something noticed here, a joke, a memory that the place or the talk "
-                 "brings up, a plain curious question about the other person. If what was just said asked something, {name} answers it "
-                 "in passing, and goes on to this. It gets {name} nothing, and is not turned into a bargain or a test.")
-    IDLE_AFTER = 2   # replies in the scene before the idle one
+            "confiding something, doing the other a good turn, giving a little to get a little, changing the subject, going quiet, or, where the "
+            "moment leaves room for it, saying a thing that is for nothing (something noticed here, a joke, a memory the place brings up). "
+            "Choose the way {name} would choose with this listener now.")
+    # (Once in a scene, at the third reply, and for every third in an easy scene, a line was asked for that was "not for anything:
+    # for a moment the pressure is off", by count, whatever was going on: 18 of 87 replies in lost-20261215-190121, one of them
+    # Joe's as he faced down the man at the hut. An idle remark is one of the WAYS now, the actor's to choose.)
 
-    def _idle_turn(self):
-        """True for one reply of this character in each scene: its third, when no danger is on it;
-        and for every third after that in a scene where nobody is pressing anybody."""
-        scene = getattr(self.context, 'current_scene', None)
-        if scene is None:
-            return False
-        if getattr(self, '_idle_scene', None) is not scene:
-            self._idle_scene, self._scene_replies, self._idle_done = scene, 0, False
-        self._scene_replies += 1
-        if self._scene_replies <= self.IDLE_AFTER or stage.tempo(self) == 'urgent':
-            return False
-        # where nobody presses anybody, every third reply: with no demand to answer, one such
-        # line in a scene left the rest with nothing to talk about but the job
-        easy = stage.kind(self) in ('shared job', 'lull', 'play')
-        if self._idle_done and not (easy and (self._scene_replies - self.IDLE_AFTER - 1) % 3 == 0):
-            return False
-        self._idle_done = True
-        trace.event('idle_line', character=self.name)
-        return True
+    # The actor and the character. The actor is given everything and decides what the turn does; the character is given that,
+    # its voice and the talk, and finds the words. The character cannot let slip what it has not been told.
+    BRIEF_ASK = """You will not write the line. {name} is played by a performer who has {name}'s voice and has heard the talk, and has none of what you were given above. Tell the performer what this turn is to do, so that they can find the words. What is said above of the line holds for what you ask of it.
+- One thing the turn does to the other person, and how hard. Where {name} still wants something the other has not given, and has reason to go on, the turn goes on after it, from another side or harder; it eases off only if something has been got, or it costs too much.
+- What {name} steers clear of or will not yield. The performer does not know {name}'s secrets and must not learn them from you: name only the subject, as someone who had merely noticed {name} avoiding it would ("last night", "family").
+- What is in {name}'s mind or before {name}'s eyes that could come into it: something {name} has seen, knows about or cares for.
+- No wording: no phrase to be spoken.
+
+"""
+    BRIEF_FIELDS = """<do>what the turn does, 20 words at most; if it is a lie or a bluff, that it is one</do>
+<hold>the subject steered clear of, or the ground not yielded, 10 words at most; or nothing</hold>
+<mind>what could come into it, 20 words at most</mind>"""
+    SAY = """You are {name}, in the middle of a conversation. Say your next words.
+
+Who you are:
+{who}
+
+Where things are: {now}
+
+The talk so far:
+{talk}
+
+What was just said: {said}
+
+Whom you say it to: {to}
+What you are doing with what you say now: {do}
+What you steer clear of, or will not yield: {hold}
+What is on your mind as you speak, if it wants to come in: {mind}{does}
+
+- Do that, and do it as you: your own way of talking, what you know about, how you joke or wander or hedge or snap. Someone reading it with no name on it should know it is you.
+- {limit}, one turn: only what is heard, with no account of what you do. Answer what was just said. No phrase from the talk so far, nothing from the examples of how you speak.
+- Say nothing of having a purpose, and make up nothing about the place, what has happened, or your own life. If what you are doing is a lie or a bluff about yourself, end with the mark (lie), which is not shown.
+
+Reply with the words {name} says and nothing else."""
+
+    def say_brief(self, answer_xml, from_actor, message, limit, to=None):
+        """The character's words for what the actor has decided the turn is to do; None when there was no brief or no line."""
+        field = lambda tag: ' '.join((xml.find(tag, answer_xml) or '').split())
+        do = field('<do>')
+        if not do:
+            return None
+        does = field('<does>').strip(' .')
+        does = '' if does.lower() in ('', 'empty', 'leave empty', 'none', 'nothing', 'no') else f'\nWhat you do as you speak (it is shown; do not say it): {does}'
+        to = to or from_actor
+        body = getattr(self, 'body', None)
+        voice = self.speech_stylizer.voice_line() if getattr(self, 'speech_stylizer', None) is not None else ''
+        now = ' '.join(filter(None, [stage.plain(self.context, self.look_percept or ''), f'Your body: {body.summary()}.' if body is not None else '']))
+        prompt = self.SAY.format(name=self.name, who=(getattr(self, 'original_character', None) or self.character).strip() + (f'\nHow you speak: {voice}.' if voice else ''),
+                                 now=now or 'as the talk shows', talk='\n'.join((self.context.talk_heard(self) or '').splitlines()[-12:]) or 'Nothing yet.',
+                                 said=f'{from_actor.name}: {message}', to=to.name, do=do, hold=field('<hold>') or 'nothing', mind=field('<mind>') or 'nothing in particular',
+                                 does=does, limit=limit[:1].upper() + limit[1:])
+        for name in (getattr(self, 'unknown_names', None) or ()):   # a name it has not heard is not in front of it
+            prompt = re.sub(rf'\b{re.escape(name)}\b', 'the stranger you are talking to' if name == to.name else 'the other stranger', prompt)
+        line = (self.llm.ask({}, [UserMessage(content=prompt)], tag='character.say', temp=0.9, stops=['</end>'], max_tokens=400) or '').strip()
+        line = ' '.join(re.sub(r'</?\w+>', ' ', line).split())
+        if len(line) > 1 and line[0] in '"\'\u201c\u2018' and line[-1] in '"\'\u201d\u2019':
+            line = line[1:-1].strip()
+        trace.event('said_from_brief', character=self.name, do=do, hold=field('<hold>'), mind=field('<mind>'), line=line)
+        return line or None
 
     async def admissible_goals(self, goals):
         """test if any of the goals meet preconditions"""
@@ -3377,6 +3423,10 @@ End your response with:
             parts.append(f"Stage directions, for choosing where to head. These are places {self.name} has not seen: {beyond}. "
                          f"You may Move toward one; play it as a search or a hunch with a reason {self.name} could have, "
                          f"never as knowing the way. {self.name} must not name, locate or count on such a place before reaching it.")
+        pursuit = self.pursuit_text() if getattr(self, 'pursuit', None) else ''
+        if pursuit:
+            parts.append(f"What {self.name} is privately after, in {self.name}'s own words. It runs under the scene and through the play: it colors what "
+                         f"{self.name} does, asks, offers and lets pass, and is never announced or explained. Nobody else here knows it:\n{pursuit}")
         missing = self.does_not_know()
         if missing:
             parts.append(f"What {self.name} does not know (it is found out in the scene, or not at all):\n" + '\n'.join(f'- {u}' for u in missing))

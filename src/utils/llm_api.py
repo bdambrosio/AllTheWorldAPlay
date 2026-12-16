@@ -43,7 +43,7 @@ FIREWORKS_HEADROOM = 512
 TOGETHER_URL = 'https://api.together.xyz/v1'
 TOGETHER_MODEL = 'thinkingmachines/Inkling-2-Small'
 # GPT-6.2 Sol on the OpenAI API (server_name 'sol'), as a planner: ATWAP_PLAN_LLM=sol (the planner
-# was Sol until 2026-11-20; it is now Claude Opus 5.5, plays/config.py). It takes
+# was Sol until 2026-11-20). No call goes to it unless it is named in the environment (plays/config.py). It takes
 # reasoning_effort low, medium, high or xhigh and nothing less; no temperature, top_p or stop.
 # On twelve recorded planner prompts (2026-11-17, logs/review-20261117/sol.json) a blind reader
 # ranked its scene endings above Sonnet 5.5's at every effort and found low, medium and high
@@ -290,10 +290,12 @@ PLAN_TAGS = frozenset((
 TAG_EFFORT = {'stage.resolve_deed': 'low', 'stage.resolve_say': 'low', 'stage.resolve_setup': 'low'}
 # More of the play's calls can go to the planner, by group, so that the acting model writes the
 # lines and nothing else (ATWAP_PLAN_GROUPS, e.g. 'world,character';
-# the default 'none' sends only PLAN_TAGS). A Qwen-acted play lost track of props and dropped what it
+# the default is 'lines'; 'none' sends only PLAN_TAGS). A Qwen-acted play lost track of props and dropped what it
 # had planted: the narration of deeds, the checks against the world and the characters' own
 # scene goals and task plans were Qwen's, though the plan of the play was GLM's.
 PLAN_GROUPS = {
+    # what the characters say: the talk, and lines said with a deed
+    'lines': ('generate_dialog_turn', 'Character.generate_acts'),
     # keeping the world: what a deed comes to, checks of deeds and speech against the record,
     # whether a task is done, what the act came to
     'world': ('Context.do', 'Context.look', 'do_consequences', 'record.check', 'record.speech', 'record.admit',
@@ -312,7 +314,7 @@ def plan_tags():
     only = [t.strip() for t in os.environ.get('ATWAP_PLAN_ONLY', '').split(',') if t.strip()]
     if only:   # the planner writes these calls and no others (e.g. 'scene.outcomes': one call a scene)
         return frozenset(only)
-    spec = os.environ.get('ATWAP_PLAN_GROUPS', 'none').strip().lower()
+    spec = os.environ.get('ATWAP_PLAN_GROUPS', 'lines').strip().lower()
     groups = [] if spec in ('', 'none') else [g.strip() for g in spec.split(',') if g.strip()]
     unknown = [g for g in groups if g not in PLAN_GROUPS]
     if unknown:
@@ -323,8 +325,7 @@ def plan_tags():
 _planner = False   # False: not looked up yet; None: no planner; else the planner's LLM
 
 # ---- a call's own server: a call named in plays/config.py tag_servers goes to the server given there, whatever plays
-# and whatever plans. The ruling on a line (stage.resolve_say) was three quarters of what a play cost on Claude Opus;
-# on 24 recorded lines GPT-6.2 Sol ruled as soundly at a third of the price (logs/review-20261123/cost). If that
+# and whatever plans: by default the words a character says (character.say). If that
 # server fails the call goes on as it would have without it: to the planner, then to the playing model.
 # A call in CACHED_LEAD sends, as its first message, text that is the same from call to call: on the Anthropic path
 # and for GPT-6.2 Sol it is marked to be kept, and read again at a twentieth of the price (kept five minutes by

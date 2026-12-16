@@ -43,6 +43,7 @@ class NarrativeCharacter(Character):
         self.map_file_content = None
         # Narrative
         self.plan = None
+        self.pursuit = {}   # what this character is privately after (settle_pursuit): its own, and no other character's prompt has it
         self.current_act = None
         self.current_scene = None
         print(f'{self.name}: {self.__class__.__name__}')
@@ -153,6 +154,74 @@ End your response with </end>
             await asyncio.sleep(0)
     
 
+
+    PURSUIT_TAGS = ('after', 'why', 'still', 'from_them', 'way', 'would', 'wont', 'hide', 'notice', 'turn')
+    PURSUIT = """You are {name}. This is your life, not a story you are telling. Nobody else will read what you write here.
+
+Who you are:
+{who}
+
+What drives you, most pressing first:
+{drives}
+
+Where you are:
+{place}
+
+Who is here with you:
+{others}
+
+What you have lived through here, as you saw and heard it:
+{lived}
+{before}
+Decide what you are after now, for yourself. Not what all of you need, and not what anyone in your place would want: those take care of themselves. What would you, with this nature and this past, be quietly trying to get, find out, prove, protect or avoid, with these people here? It should be something that shows in what you do, that can go well or badly, and that you would have a reason not to say aloud. You may be wrong about yourself, and about them.
+
+Keep to what you know. You may guess about the place and about the others, as a guess. Add nothing to your past and nothing to the world.
+
+Answer in these lines only, each in your own voice, in a sentence or two, and leave none out:
+#after what you are after, in plain words
+#why why it matters to you, of all people
+#still what you will still want here once you are sure of the others, whichever way that falls
+#from_them what you want from another person here, or want them not to do
+#way how you go about getting what you want from people, as you actually do it
+#would what you would do for this that you would rather not be seen doing
+#wont what you will not do, even if it costs you this
+#hide what you are keeping to yourself, and what you say instead when someone comes near it
+#notice what you catch that others miss, and what you tend to miss
+#turn what could make you give this up or want something else
+</end>"""
+
+    def settle_pursuit(self, number):
+        """What this character is privately after as an act is about to be planned, decided by the character from
+        what it alone knows: not the play's question, what lies behind it, or anything another keeps to itself.
+        Asked again before every act, with what it was after before. (Each character used to plan the whole play
+        and then redraft each act, from the same question and the same advice: the two plans were one plan, on
+        every model tried, 2026-12-15.)"""
+        unknown = set(getattr(self, 'unknown_names', None) or ())
+        others = [c for c in self.context.actors if c is not self]
+        others = '\n'.join(f"- {'a stranger, whose name you do not know' if c.name in unknown else c.name}: {getattr(c, 'looks', None) or stage._looks(self.context, c)}" for c in others) or '- nobody'
+        before = '' if not self.pursuit else ("\nWhat you were after until now:\n" + self.pursuit_text()
+            + "\n\nHold to it, change it, or let it go, as what you have lived through since would make you. If it has been got, lost or told, say what you are after instead.\n")
+        prompt = self.PURSUIT.format(name=self.name, who=self.get_character_description(), drives=drives.drive_lines(self),
+                                     place=record.seen_by(self), others=others,
+                                     lived=self.lived(30) or 'Nothing yet: it is only beginning.', before=before)
+        for name in unknown:   # the world's account names everyone; this character has not heard the name
+            prompt = re.sub(rf'\b{re.escape(name)}\b', 'the stranger', prompt)
+        for attempt in range(2):
+            reply = self.context.llm.ask({}, [UserMessage(content=prompt)], tag='NarrativeCharacter.write_narrative', temp=0.7, stops=['</end>'], max_tokens=1200) or ''
+            found = {t: ' '.join(m.group(1).split()) for t in self.PURSUIT_TAGS
+                     for m in [re.search(rf'^\s*#{t}\s+(.+?)(?=^\s*#|\Z)', reply, re.M | re.S)] if m}
+            if found.get('after'):
+                self.pursuit = found
+                break
+        trace.event('pursuit', character=self.name, act=number, pursuit=dict(self.pursuit), kept=not found.get('after'), missing=[t for t in self.PURSUIT_TAGS if t not in found])
+        return self.pursuit
+
+    PURSUIT_WORDS = {'after': 'After', 'why': 'Why', 'still': 'Will still want, once sure of the others', 'from_them': 'Wants from another here',
+                     'way': 'How they go about it', 'would': 'Would do, and not be seen doing', 'wont': 'Will not do', 'hide': 'Keeps back, and says instead',
+                     'notice': 'Catches, and misses', 'turn': 'What could change it'}
+
+    def pursuit_text(self):
+        return '\n'.join(f"- {self.PURSUIT_WORDS[t]}: {self.pursuit[t]}" for t in self.PURSUIT_TAGS if self.pursuit.get(t))
 
     async def write_narrative(self, play_file_content:dict, map_file_content:str, central_narrative:CentralNarrative):
 
@@ -304,7 +373,7 @@ Return **only** the JSON.  No commentary, no code fences.
         return self.plan
 
     def get_act_from_plan(self, act_number):
-        for act in self.plan["acts"]:
+        for act in (self.plan or {'acts': []})['acts']:
             if act["act_number"] == act_number:
                 return act
         return None

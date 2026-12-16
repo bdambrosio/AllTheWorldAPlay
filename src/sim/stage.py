@@ -288,7 +288,7 @@ def gazetteer(context):
     """The stage for a playwright prompt: where each cast member is, and the named places
     nearest the cast with what each offers (and to whom, when a place is someone's own) and
     how far it is. Every kind of place that offers an action is listed at least once, however
-    far, so the plan knows it exists."""
+    far, so the plan knows it exists, and so is every place where a clue lies."""
     cast = [c for c in context.actors if world.on(c)]
     if not cast or not world.places(context):
         return ''
@@ -296,9 +296,12 @@ def gazetteer(context):
     cast = [c for c in cast if not remote(c)] or cast   # places are reckoned from those who can walk to them
     places = sorted(((min(world.span(context, here(c), res.xy) for c in cast), rid, res)
                      for rid, res in world.listed(context)), key=lambda p: p[:2])
+    # where each clue lies is always listed: the playwright was told the knife was at Fallen_Branch3, had only
+    # Fallen_Branch7 among its places, set the scene there, and the knife was then struck from it (lost-20261215-190121)
+    clued = {c.get('place') for c in getattr(getattr(context, 'screenplay', None), 'clues', None) or []}
     listed, kinds = [], set()
     for d, rid, res in places:
-        if len(listed) < GAZETTEER_PLACES or res.kind not in kinds:
+        if len(listed) < GAZETTEER_PLACES or res.kind not in kinds or rid in clued:
             listed.append((d, rid, res))
             kinds.add(res.kind)
     for d, rid, res in listed:

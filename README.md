@@ -79,13 +79,13 @@ What is not done:
 
 The current setup is a local image server, the Python backend and the React UI, with hosted models. It has been run on one machine, mine. Expect to adjust things.
 
-Three models share a play, all set in `src/plays/config.py`:
+Three models share a play, set in `src/plays/config.py`:
 
-- the parts are played by GLM-5.3-Flash on Fireworks (`FIREWORKS_PROJECT_KEY`);
-- the play is planned, and its set-ups and deeds ruled, by Claude Opus 5.5 (`CLAUDE_API_KEY` or `ANTHROPIC_API_KEY`);
-- the ruling on each spoken line goes to GPT-6.2 Sol (`OPENAI_API_KEY`). It was three quarters of the cost on Opus.
+- Claude Sonnet 5.5 (`CLAUDE_API_KEY` or `ANTHROPIC_API_KEY`) plans the play, rules on its set-ups, deeds and lines, and decides what each character does with its turn in a conversation;
+- GLM-5.3 on Fireworks (`FIREWORKS_PROJECT_KEY`) says most of the lines, knowing only what the turn is to do, the character's voice and the talk so far;
+- GLM-5.3-Flash, also on Fireworks, does the rest of each part.
 
-`ATWAP_LLM=vllm ./start-local.sh` plays the parts on a local model instead (an OpenAI-compatible server on port 5000), and with `ATWAP_PLAN_LLM=same ATWAP_SAY_LLM=plan` as well that model does everything, so no keys are needed; the plays are much weaker that way.
+`ATWAP_LLM=vllm ./start-local.sh` plays the parts on a local model instead (an OpenAI-compatible server on port 5000), and with `ATWAP_PLAN_LLM=same ATWAP_LINE_LLM=none ATWAP_DIRECTOR_LLMS=vllm` as well that model does everything, so no keys are needed; the plays are much weaker that way.
 
 You need:
 
