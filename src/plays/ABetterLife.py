@@ -112,6 +112,9 @@ W.stands("Xiaoyu's company is insured with Hu under a contract that runs out on 
 W.stands("Yangho's company is insured with Xue under a contract that runs out on the evening of Friday 17 May; it is up for renewal, "
          "and no contract for the coming year is signed.", about=['Yangho', 'Xue'], known=['Hu', 'Xue', 'Xiaoyu', 'Yangho'])
 
+# (Wang, Ding's student, met Hu as a stranger and called her 'Professor Hu')
+W.stands("Hu and Ding are husband and wife.", about=['Hu', 'Ding'], known=['Hu', 'Ding', 'Wang', 'Qiu'])
+
 
 # the day starts with Hu and Xue at home, the others at work or at the university
 # (Qiu has neither office nor school: she starts at her apartment)
