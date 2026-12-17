@@ -2784,6 +2784,8 @@ End your response with:
 
     # The actor and the character. The actor is given everything and decides what the turn does; the character is given that,
     # its voice and the talk, and finds the words. The character cannot let slip what it has not been told.
+    # (SAY holds the guidance on plain speech: it stood only in the actor's prompt, which writes no line, and the performer was told
+    # just to be known with no name on the line. 2026-12-16, A Better Life: plain briefs, and seven lines of ten in figures.)
     BRIEF_ASK = """You will not write the line. {name} is played by a performer who has {name}'s voice and has heard the talk, and has none of what you were given above. Tell the performer what this turn is to do, so that they can find the words. What is said above of the line holds for what you ask of it.
 - One thing the turn does to the other person, and how hard. Pressing, easing, giving some ground and letting it go are all open.
 - What {name} steers clear of or will not yield. The performer does not know {name}'s secrets. If this turn tells one, the first answer says plainly what is told; otherwise the performer must not learn it from you: name only the subject, as someone who had merely noticed {name} avoiding it would ("last night", "family").
@@ -2811,8 +2813,9 @@ What you are doing with what you say now: {do}
 What you steer clear of, or will not yield: {hold}
 What is on your mind as you speak, if it wants to come in: {mind}{does}
 
-- Do that, and do it as you: your own way of talking, what you know about, how you joke or wander or hedge or snap. Someone reading it with no name on it should know it is you.
-- {limit}, one turn: only what is heard, with no account of what you do. Answer what was just said. No phrase from the talk so far, nothing from the examples of how you speak.
+- Do that, in the words you would really use across a table, so that {to} understands it the first time. People talking say the thing itself, plainly and often incompletely. They do not make slogans or sayings, and they dress a thing up as something else only where that is their own way of talking.
+- Your own way of talking is in 'Who you are'. It shows in which words you pick and how you put them together. A habit of speech comes as often as it says there, and where it does not say, now and then.
+- {limit}, one turn, one point; fewer words are often enough. Only what is heard, with no account of what you do. Answer what was meant by what was just said, and leave the other's joke, image or turn of phrase with them. No phrase from the talk so far, nothing from the examples of how you speak.
 - Say nothing of having a purpose, and make up nothing about the place, what has happened, or your own life. If what you are doing is a lie or a bluff about yourself, end with the mark (lie), which is not shown.
 
 Reply with the words {name} says and nothing else."""

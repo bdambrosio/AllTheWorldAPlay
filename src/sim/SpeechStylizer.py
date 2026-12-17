@@ -104,19 +104,21 @@ class SpeechStylizer:
 
     def _write_voice_card(self) -> str:
         description = getattr(self.char, 'original_character', None) or self.char.character
-        prompt = [UserMessage(content="""An actor needs to know how this character talks, so that their lines sound like nobody else in the play.
+        # (It asked for lines that 'sound like nobody else in the play', one of them 'showing off': Ding's 'now and then a
+        # philosophical metaphor' came back as three metaphors of three, and Hu, direct and candid, was given 'travel metaphors'.)
+        prompt = [UserMessage(content="""An actor needs to know how this character talks in ordinary conversation.
 
 <character>
 {{$description}}
 </character>
 
 Write:
-#habits one sentence, 30 words at most: what marks this character's speech (vocabulary, sentence length, what they reach for when excited or afraid). Use every speech trait the description states; add none that contradict it. Only how the words sound: nothing of what the character wants, hides, is after or does to other people (that is not a way of talking, and an actor told it as one does it in every line).
-#sample a line this character might say when calm, 12 words at most
-#sample a line when excited or showing off what they know, 12 words at most
-#sample a line when frightened or angry, 8 words at most
+#habits one sentence, 30 words at most: how this person sounds in everyday talk: the kind of words, how long the sentences, quick or slow, blunt or roundabout. Use every speech trait the description states, and where it says how often a thing comes, say so too. Where it says little, they talk as people of their age, work and place ordinarily do; add no trait of your own. Only how the words sound: nothing of what the character wants, hides, is after or does to other people (that is not a way of talking, and an actor told it as one does it in every line).
+#sample something they might say about an ordinary matter of the day, 12 words at most
+#sample a plain answer to a question someone has asked them, 12 words at most
+#sample something they might say when annoyed, 8 words at most
 
-The samples must sound different from a generic tough or generic casual speaker. No other text.
+The samples are everyday speech, understood at first hearing. A trait the description says comes now and then is heard in one of the three, not in all. No other text.
 End your response with </end>
 """)]
         reply = self.char.llm.ask({'description': description}, prompt, tag='voice_card', temp=0.4, stops=['</end>'], max_tokens=160) or ''
