@@ -296,9 +296,6 @@ What unified central dramatic question emerges from these proposals?
 
     async def generate_act_central_narrative(self, act_number ):
         W = self.context
-        if W.embedding_model is None:
-            from utils.embedding_model import get_embedding_model
-            W.embedding_model = get_embedding_model()
         """Generate a central narrative for the act"""
         prompt = [UserMessage(content="""You are creating a focused dramatic framework for Act {{$act_number}} based on the overall central narrative and what each character is after.
 

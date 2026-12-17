@@ -1,0 +1,210 @@
+# How a play book is written
+
+This file is the specification of a play book and the guidance for filling one in from a play's sketch. The planner (`book_planner.py`) reads it at the start of every play. The code holds the order of the steps, what is put into the gaps, and the form the engine needs; what a play book is and how to write it are here and nowhere else.
+
+**How to read it.** Only what stands between a `prompt` marker and its `end` marker is sent to the model, exactly as written. Everything else, this page included, is for whoever works on the method. A gap is written `<<name>>` and is filled by the planner; a gap it does not know, or one it fills that is not here, stops the play at once.
+
+**What is elsewhere.** What the engine takes from any planner: `planner.py`. Who decides what: `docs/who-decides-what.md`. How good a book is gets judged by a brief kept apart from this file, so that the one is never changed to suit the other.
+
+## The parts of a book, and who reads each
+
+| Part | What it is for | Who reads it once the book is written |
+|---|---|---|
+| in a sentence | the play as someone would tell it | the writer of each act |
+| question | what the whole play puts | every actor, the page, the writer of each act |
+| oppositions O | who is set against whom, from the sketch alone | the writer of each act |
+| facts F | what is so before it opens | the world, and each person who knows it; the writer of each act, from the record of what was played |
+| confrontations C | the oppositions made definite tonight | the writer of each act: all of it. The planner of a scene: the matter and what giving way would cost |
+| events W | what comes from outside, and when | the world, which makes them happen; the writer of each act, from the record |
+| things T | objects that show a fact | the world, which places them; the writer of each act, from the record |
+| `rests_on` | which parts fall if this one changes | the check and the redo only |
+
+A part that nobody reads is taken out.
+
+## The method
+
+Sent first in every step of writing the book (not with an act).
+
+<!-- prompt: method -->
+You are writing the play book of an improvised play, made afresh from a sketch before each performance. Scenes are planned and parts are acted by others, later, from what was really played. The aim is a performance as good as a successful Broadway play or short Hollywood comedy.
+
+## The one rule
+Write what is so, what happens to people, and what situation they are thrown into. Never write what a person of the play will do, say, choose, admit or feel on stage. Bringing people into the same room is yours; what comes of it is theirs.
+
+## What may be added to the sketch
+- What is so behind the play: things already done, lost, hidden, promised or known before it opens, by the people of the sketch.
+- What happens from outside the stage at a stated time. No new person who would have to come on stage.
+- Nothing that contradicts the sketch or the facts of its world.
+
+## The parts
+Every part has an id and lists in `rests_on` the ids of all parts that would have to change for it to stop being true ("sketch" for the sketch).
+- **Oppositions** O1..: the people the sketch sets most strongly against each other, or most strongly needing and unable to trust each other, across the whole cast and all sides of the story. From the sketch alone.
+- **Premise**: `question`, open, and facts F1..F5. It comes out of who these people are: their own failings, secrets, vanities and hungers, not the rules of an institution. It should draw the separate sides of the story into one. The test is whether someone told it in a sentence would want to see the play.
+  A fact is one definite thing that is so, said so exactly that two people who know it would say the same: what was done, by whom, what the paper says, what the fault is. What the play turns on cannot be put right by anyone in an hour's work. `known_to` is everyone who knows all of it as the play opens, and each of them is told it as written: what somebody does not know is never written as a fact, and where one person knows only a part, that part is a fact of its own.
+- **Confrontations** C1..C5: the strongest oppositions, made definite by the premise. The matter between them; what each wants of the other that can be given or refused face to face; what it would cost each to give way; what one knows that the other does not; which other confrontations it bears on.
+- **Events** W1..W4, at most four. One plain sentence each, something that reaches people and that they can take in at once. It comes from outside the stage: nobody in the cast does it, sends it or notices it. No procedures, conditions or rules.
+- **Things** T1..T2, at most two, or none: an object already there as the play opens that shows somebody a fact when they come upon it.
+Write short. A part must be understood at one reading.
+
+## Grounds for rejection
+Only a fault that would stop a scene from being played:
+- **inconsistent**: two named parts, or a part and the sketch, cannot both be so, and a scene turns on it.
+- **no freedom**: a scene can take place, or go on, only if somebody makes one particular choice; or the matter in it is already settled.
+Loose wording, small matters of timing, and whether it is good are not grounds.
+<!-- end -->
+
+## The steps
+
+In this order. Each is one call, and is given the method, the sketch, the book so far and the task below. The line of JSON shows the form of the answer.
+
+### 1. Oppositions
+<!-- prompt: oppositions -->
+Write the oppositions, four to six, strongest first.
+{"oppositions":[{"id":"O1","who":[],"why":"","rests_on":["ids, or sketch"]}]}
+<!-- end -->
+
+### 2. Premises
+<!-- prompt: premises -->
+Write six premises for tonight, six different plays and not one told six ways.
+{"premises":[{"n":1,"in_a_sentence":"","question":"","facts":[{"id":"F1","fact":"","known_to":[],"rests_on":["ids, or sketch"]}]}]}
+<!-- end -->
+
+### 3. Choosing one
+<!-- prompt: choose -->
+<premises>
+<<premises>>
+</premises>
+Choose the one an audience would most want to see, told in a sentence: where the matter hurts or delights because of who these people are, the strongest oppositions are forced to face each other, and it can still turn in a third act.
+{"first":1,"why":""}
+<!-- end -->
+
+### 4. Confrontations
+<!-- prompt: confront -->
+Write the confrontations.
+{"confrontations":[{"id":"C1","who":[],"matter":"","wants":{"name":"what, of whom"},"cost_of_giving_way":{"name":""},"hidden":"who knows what the other does not","bears_on":["C2: how"],"rests_on":["ids, or sketch"]}]}
+<!-- end -->
+
+### 5. What comes from outside, and what lies about
+<!-- prompt: outside -->
+Write what comes from outside, and what lies about as the play opens.<<dangers>>
+{"events":[{"id":"W1","at":"YYYY-MM-DDTHH:MM:SS","happens":"one plain sentence","to":["every one of the cast it reaches"],"rests_on":["ids, or sketch"]}],"things":[{"id":"T1","thing":"two to five words","place":"a listed place, or leave out","holder":"the one of the cast who has it, or leave out","says":"what is written on it, if anything","shows":"F..","rests_on":["ids, or sketch"]}]<<style>>}
+<!-- end -->
+
+Where the world has dangers of its own, these two fill the gaps `dangers` and `style`; elsewhere the gaps are empty.
+
+<!-- prompt: outside_dangers -->
+ Then say how often this world's own dangers should come upon them: <<styles>>.
+<!-- end -->
+
+<!-- prompt: outside_style -->
+,"style":""
+<!-- end -->
+
+### 6. The check
+One reading of the whole.
+
+<!-- prompt: check -->
+You did not write this play book. Judge it, on the grounds for rejection only. Cite parts by id (the question is Q), say which scene could not be played and why, and name the part where the fault ENTERED. Most parts should pass; if all do, give an empty list.
+{"faults":[{"ground":"inconsistent | no freedom","parts":["ids"],"scene_stopped":"","why":"","at_fault":"one id"}]}
+<!-- end -->
+
+### 7. The redo
+Once, and only if the check found something. What is left after it is played.
+
+<!-- prompt: redo -->
+These faults were found:
+<<faults>>
+Rewrite the parts at fault (<<ids>>) so that each fault is gone at its source, and any other part that can no longer stand because of your change. Give each rewritten part whole, in the same form, with the same id, and no longer than it was; leave out the parts that stand. The question, if it must change, is {"id":"Q","question":""}.
+{"parts":[]}
+<!-- end -->
+
+## An act
+
+Written in one call just before it is played, from the book and from what was really played. This prompt stands alone: the method above is not sent with it.
+
+<!-- prompt: act -->
+You are writing act <<number>> of <<acts>> of an improvised play, just before it is played. Planners of scenes fit each of your scenes to the stage as it opens, and actors play it. The aim is a performance as good as a successful Broadway play or short Hollywood comedy.
+
+## The one rule
+Write what situation these people are thrown into. Never write what a person of the play will do, say, choose, admit or feel on stage. Bringing people into the same room is yours; what comes of it is theirs.
+
+<<sketch>>
+
+<play_book>
+<<book>>
+</play_book>
+The play book was written before anyone had played. No character knows of it.
+
+<where_the_play_stands>
+<<standing>>
+</where_the_play_stands>
+This is the record of what was played. Where the book supposed otherwise, the record is what is so. What each lead is privately after is that person's own; where the book guessed another want, the person's own stands.
+
+## This act
+<<purpose>>
+- Three to five scenes, each a situation that brings these people together now, for a reason of their own lives that anyone watching would believe.
+- In at least one scene two confrontations are in the same room, and somebody there has something to hide from somebody else there.
+- The strongest oppositions meet face to face in the course of the play, and not all at the end. Look at who has not yet been in a scene with whom.
+- People who meet again do so over something changed since they last met.
+- What was played stays played: a thing told, found, handed over or refused is past, and the play goes on from it. A secret that has come out is no longer one.
+- Each scene can be played, and the act can go on from it, whichever way the matters in the scenes before it fall.
+- What comes from outside happens at its hour whatever anyone does. A scene may be set to catch it or to follow it; no scene makes it happen.
+- Only people of the cast are in a scene, and one of the leads is in each.
+<<rules>>
+
+## The hours
+Every scene has its own date and hour, at or after now, in order. Between two scenes hours may pass, even a night: nothing is done in them but eating, drinking and resting, and what comes from outside. A scene less than <<jump>> hours after the one before it follows straight on from it.
+
+## Places
+<<places>>
+
+<<body_rule>>
+
+## Form
+One JSON object:
+{"act_title": "",
+ "focus": "<ten to twelve words: what this act is about, as all of them could see it>",
+ "stakes": "<ten words: what they stand to gain or lose here, as all of them could see it>",
+ "roles": {"<each lead>": "<what this one brings to the act, ten words; told to that actor alone>"},
+ "to_lose": {"<each lead>": "<what this one stands to lose now that it did not before>"},
+ "act_pre_state": "<how things stand as it opens, concrete>",
+ "act_post_state": "<one or two open matters the act puts, as 'Whether ...' or 'What ...', with no answer>",
+ "scenes": [
+  {"scene_title": "",
+   "location": "<a place named under Places, exactly>",
+   "time": "YYYY-MM-DDTHH:MM:SS",
+   "duration": <minutes, 10 to 30>,
+   "tempo": "calm" | "tense" | "urgent",
+   "kind": "confrontation" | "shared job" | "lull" | "confession" | "play",
+   "characters": {"<Name>": {"goal": "<one line: what this one wants of another who is there. The want only, not how it is gone about>"}},
+   "action_order": ["<Name>, once for each turn at leading the scene, in order>"],
+   "pre_narrative": "<twenty words: what throws them together here and now>",
+   "post_narrative": "<twenty words: the one or two matters the scene is to settle, as 'Whether ...' or 'What ...', so that either answer could be seen or heard on stage, with neither given>",
+   "confrontations": ["<ids from the play book that this scene puts>"],
+   "new": "<what is different between these people since they last met, or that they have not met>"}]}
+Every character in a scene is shown its title, pre_narrative and post_narrative, and everyone is shown the focus and the stakes: these say only what all of those people could see or know, never what one of them keeps back. A goal holds nothing its owner does not know.
+<<again>>
+Answer with the JSON object and nothing else.
+<!-- end -->
+
+The gap `purpose` is one of these, by where the act stands in the play.
+
+<!-- prompt: act_opening -->
+The first act. We meet these people in the middle of what they do and want, at the hour it begins to go wrong. The question of the play is put to nobody yet, but by the end of the act something is open between them that was not.
+<!-- end -->
+
+<!-- prompt: act_middle -->
+The act in which it gets worse. What was played has cost somebody something: start from that. What people have been keeping from each other is now in the same rooms as those they keep it from, and nobody can go back to how it was as the play opened.
+<!-- end -->
+
+<!-- prompt: act_resolving -->
+The last act. It brings what is still open to the place where it must fall, with those it matters to most in the room, and puts the question of the play squarely. Which way it falls is theirs. The last scene leaves room, once it has fallen, to see how these people now stand.
+<!-- end -->
+
+The gap `again` is empty, or this when the last answer could not be used.
+
+<!-- prompt: act_again -->
+
+Your last answer could not be used: <<fault>>. Write the whole act again, corrected.
+
+<!-- end -->

@@ -8,6 +8,9 @@ it opens, above the level of a scene, and each act is written from it and from w
             each lead has settled for itself that it is after
   brief     what the scene was made for: the confrontations it puts, and what is new between these people
 
+What a play book is and how it is written are in book_method.md, read as each play starts: every word the model is
+told is there. Here is only the order of the steps, what fills their gaps, and the form the engine needs.
+
 The book holds no acts written ahead: an act planned before the one ahead of it is played presumes what people will
 find out and do (the four trial books, 2026-12-16). Each act is added to the book as it is written, to be read in the
 Director's Chair; nothing here reads it back, for what was played is in the record.
@@ -15,8 +18,10 @@ Director's Chair; nothing here reads it back, for what was played is in the reco
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -33,102 +38,27 @@ KINDS = ('oppositions', 'facts', 'confrontations', 'events', 'things')
 NEEDS = {'oppositions': ('who', 'why'), 'facts': ('fact', 'known_to'), 'confrontations': ('who', 'matter'),
          'events': ('at', 'happens', 'to'), 'things': ('thing',)}
 
-METHOD = """You are writing the play book of an improvised play, made afresh from a sketch before each performance. Scenes are planned and parts are acted by others, later, from what was really played. The aim is a performance as good as a successful Broadway play or short Hollywood comedy.
+METHOD = Path(__file__).with_name('book_method.md')
+_PROMPT = re.compile(r'<!-- prompt: (\w+) -->\n(.*?)\n<!-- end -->', re.S)
+_GAP = re.compile(r'<<(\w+)>>')
 
-## The one rule
-Write what is so, what happens to people, and what situation they are thrown into. Never write what a person of the play will do, say, choose, admit or feel on stage. Bringing people into the same room is yours; what comes of it is theirs.
 
-## What may be added to the sketch
-- What is so behind the play: things already done, lost, hidden, promised or known before it opens, by the people of the sketch.
-- What happens from outside the stage at a stated time. No new person who would have to come on stage.
-- Nothing that contradicts the sketch or the facts of its world.
+class Method:
+    """The prompts of book_method.md. tell(name, gap=value, ...) is one of them with its gaps filled; a gap with no
+    value, or a value with no gap, is an error: the file and this code no longer agree."""
+    def __init__(self, path=METHOD):
+        text = Path(path).read_text()
+        found = _PROMPT.findall(text)
+        self.prompts = dict(found)
+        if len(found) != text.count('<!-- prompt:') or len(self.prompts) != len(found):
+            raise ValueError(f'{path}: a prompt has no end, or two have one name')
+        self.mark = hashlib.sha256(text.encode()).hexdigest()[:12]
 
-## The parts
-Every part has an id and lists in `rests_on` the ids of all parts that would have to change for it to stop being true ("sketch" for the sketch).
-- **Oppositions** O1..: the people the sketch sets most strongly against each other, or most strongly needing and unable to trust each other, across the whole cast and all sides of the story. From the sketch alone.
-- **Premise**: `question`, open, and facts F1..F5. It comes out of who these people are: their own failings, secrets, vanities and hungers, not the rules of an institution. It should draw the separate sides of the story into one. The test is whether someone told it in a sentence would want to see the play.
-  A fact is one definite thing that is so, said so exactly that two people who know it would say the same: what was done, by whom, what the paper says, what the fault is. What the play turns on cannot be put right by anyone in an hour's work. `known_to` is everyone who knows all of it as the play opens, and each of them is told it as written: what somebody does not know is never written as a fact, and where one person knows only a part, that part is a fact of its own.
-- **Confrontations** C1..C5: the strongest oppositions, made definite by the premise. The matter between them; what each wants of the other that can be given or refused face to face; what it would cost each to give way; what one knows that the other does not; which other confrontations it bears on.
-- **Events** W1..W4, at most four. One plain sentence each, something that reaches people and that they can take in at once. It comes from outside the stage: nobody in the cast does it, sends it or notices it. No procedures, conditions or rules.
-- **Things** T1..T2, at most two, or none: an object already there as the play opens that shows somebody a fact when they come upon it.
-Write short. A part must be understood at one reading.
-
-## Grounds for rejection
-Only a fault that would stop a scene from being played:
-- **inconsistent**: two named parts, or a part and the sketch, cannot both be so, and a scene turns on it.
-- **no freedom**: a scene can take place, or go on, only if somebody makes one particular choice; or the matter in it is already settled.
-Loose wording, small matters of timing, and whether it is good are not grounds."""
-
-RESTS = '"rests_on":["ids, or sketch"]'
-
-ACT = """You are writing act {number} of {acts} of an improvised play, just before it is played. Planners of scenes fit each of your scenes to the stage as it opens, and actors play it. The aim is a performance as good as a successful Broadway play or short Hollywood comedy.
-
-## The one rule
-Write what situation these people are thrown into. Never write what a person of the play will do, say, choose, admit or feel on stage. Bringing people into the same room is yours; what comes of it is theirs.
-
-{sketch}
-
-<play_book>
-{book}
-</play_book>
-The play book was written before anyone had played. No character knows of it.
-
-<where_the_play_stands>
-{standing}
-</where_the_play_stands>
-This is the record of what was played. Where the book supposed otherwise, the record is what is so. What each lead is privately after is that person's own; where the book guessed another want, the person's own stands.
-
-## This act
-{purpose}
-- Three to five scenes, each a situation that brings these people together now, for a reason of their own lives that anyone watching would believe.
-- In at least one scene two confrontations are in the same room, and somebody there has something to hide from somebody else there.
-- The strongest oppositions meet face to face in the course of the play, and not all at the end. Look at who has not yet been in a scene with whom.
-- People who meet again do so over something changed since they last met.
-- What was played stays played: a thing told, found, handed over or refused is past, and the play goes on from it. A secret that has come out is no longer one.
-- Each scene can be played, and the act can go on from it, whichever way the matters in the scenes before it fall.
-- What comes from outside happens at its hour whatever anyone does. A scene may be set to catch it or to follow it; no scene makes it happen.
-- Only people of the cast are in a scene, and one of the leads is in each.
-{rules}
-
-## The hours
-Every scene has its own date and hour, at or after now, in order. Between two scenes hours may pass, even a night: nothing is done in them but eating, drinking and resting, and what comes from outside. A scene less than {jump} hours after the one before it follows straight on from it.
-
-## Places
-{places}
-
-{body_rule}
-
-## Form
-One JSON object:
-{{"act_title": "",
- "focus": "<ten to twelve words: what this act is about, as all of them could see it>",
- "stakes": "<ten words: what they stand to gain or lose here, as all of them could see it>",
- "roles": {{"<each lead>": "<what this one brings to the act, ten words; told to that actor alone>"}},
- "to_lose": {{"<each lead>": "<what this one stands to lose now that it did not before>"}},
- "act_pre_state": "<how things stand as it opens, concrete>",
- "act_post_state": "<one or two open matters the act puts, as 'Whether ...' or 'What ...', with no answer>",
- "scenes": [
-  {{"scene_title": "",
-   "location": "<a place named under Places, exactly>",
-   "time": "YYYY-MM-DDTHH:MM:SS",
-   "duration": <minutes, 10 to 30>,
-   "tempo": "calm" | "tense" | "urgent",
-   "kind": "confrontation" | "shared job" | "lull" | "confession" | "play",
-   "characters": {{"<Name>": {{"goal": "<one line: what this one wants of another who is there. The want only, not how it is gone about>"}}}},
-   "action_order": ["<Name>, once for each turn at leading the scene, in order>"],
-   "pre_narrative": "<twenty words: what throws them together here and now>",
-   "post_narrative": "<twenty words: the one or two matters the scene is to settle, as 'Whether ...' or 'What ...', so that either answer could be seen or heard on stage, with neither given>",
-   "confrontations": ["<ids from the play book that this scene puts>"],
-   "new": "<what is different between these people since they last met, or that they have not met>"}}]}}
-Every character in a scene is shown its title, pre_narrative and post_narrative, and everyone is shown the focus and the stakes: these say only what all of those people could see or know, never what one of them keeps back. A goal holds nothing its owner does not know.
-{again}
-Answer with the JSON object and nothing else.
-</end>"""
-
-PURPOSE = {
-    'opening': "The first act. We meet these people in the middle of what they do and want, at the hour it begins to go wrong. The question of the play is put to nobody yet, but by the end of the act something is open between them that was not.",
-    'middle': "The act in which it gets worse. What was played has cost somebody something: start from that. What people have been keeping from each other is now in the same rooms as those they keep it from, and nobody can go back to how it was as the play opened.",
-    'resolving': "The last act. It brings what is still open to the place where it must fall, with those it matters to most in the room, and puts the question of the play squarely. Which way it falls is theirs. The last scene leaves room, once it has fallen, to see how these people now stand."}
+    def tell(self, name, **gaps):
+        text = self.prompts[name]
+        if set(_GAP.findall(text)) != set(gaps):
+            raise ValueError(f"book_method.md, '{name}': its gaps are {sorted(set(_GAP.findall(text)))}, and {sorted(gaps)} are filled")
+        return _GAP.sub(lambda m: str(gaps[m[1]]), text)
 
 
 class BookPlanner(Planner):
@@ -137,6 +67,7 @@ class BookPlanner(Planner):
     def __init__(self, context):
         super().__init__(context)
         self.book = {}
+        self.method = Method()
 
     # ------------------------------------------------------------------ before the play
     async def opening(self):
@@ -149,7 +80,7 @@ class BookPlanner(Planner):
             W.message_queue.put({'name': W.name, 'text': '----- writing the play book: a minute or two -----'})
             self.book = await self.write()
             path = save(self.book, trace.run_id)
-            trace.event('book_written', path=str(path))
+            trace.event('book_written', path=str(path), method=self.method.mark)
         return as_opening(self.book)
 
     def sketch(self):
@@ -162,10 +93,10 @@ class BookPlanner(Planner):
                 f"<on_each_mind_as_it_opens>\n{minds}\n</on_each_mind_as_it_opens>\n\n<what_stands>\n{survival.stands_note(W)}\n"
                 f"The play opens on {W.simulation_time:%A %d %B %Y at %H:%M}.\n</what_stands>")
 
-    async def ask(self, step, task, book=None, form=lambda d: ''):
-        """One step of the book. form(reply) says what is missing from it, '' for nothing; asked once more if so."""
-        prompt = (f"{METHOD}\n\n{self._sketch}\n\n" + (f"<play_book_so_far>\n{_text(book)}\n</play_book_so_far>\n\n" if book else '')
-                  + f"{task}\n\nAnswer with one JSON object and nothing else.\n</end>")
+    async def ask(self, step, book=None, form=lambda d: '', **gaps):
+        """One step of the book: the prompt of that name in the method. form(reply) says what is missing from it, '' for nothing; asked once more if so."""
+        prompt = (f"{self.method.tell('method')}\n\n{self._sketch}\n\n" + (f"<play_book_so_far>\n{_text(book)}\n</play_book_so_far>\n\n" if book else '')
+                  + f"{self.method.tell(step, **gaps)}\n\nAnswer with one JSON object and nothing else.\n</end>")
         why = ''
         for attempt in range(2):
             reply = await asyncio.to_thread(self.context.llm.ask, {}, [UserMessage(content=prompt)], tag=f'book.{step}', stops=['</end>'], max_tokens=6000)
@@ -179,29 +110,20 @@ class BookPlanner(Planner):
     async def write(self):
         self._sketch = self.sketch()
         listed = lambda kind: lambda d: missing(d, (kind,))
-        oppositions = (await self.ask('oppositions', 'Write the oppositions, four to six, strongest first.\n{"oppositions":[{"id":"O1","who":[],"why":"",' + RESTS + '}]}',
-                                      form=listed('oppositions')))['oppositions']
-        premises = (await self.ask('premises', 'Write six premises for tonight, six different plays and not one told six ways.\n'
-                                   '{"premises":[{"n":1,"in_a_sentence":"","question":"","facts":[{"id":"F1","fact":"","known_to":[],' + RESTS + '}]}]}',
-                                   {'oppositions': oppositions},
+        oppositions = (await self.ask('oppositions', form=listed('oppositions')))['oppositions']
+        premises = (await self.ask('premises', {'oppositions': oppositions},
                                    form=lambda d: '' if d.get('premises') and all(isinstance(p, dict) and p.get('question') and not missing(p, ('facts',)) for p in d['premises'])
                                    else 'a premise has no question or no facts'))['premises']
-        choice = await self.ask('choose', f"<premises>\n{json.dumps(premises, indent=1, ensure_ascii=False)}\n</premises>\nChoose the one an audience would most want to see, told in a sentence: "
-                                "where the matter hurts or delights because of who these people are, the strongest oppositions are forced to face each other, and it can still turn in a third act.\n"
-                                '{"first":1,"why":""}', {'oppositions': oppositions},
+        choice = await self.ask('choose', {'oppositions': oppositions}, premises=_text(premises),
                                 form=lambda d: '' if any(str(p.get('n')) == str(d.get('first')) for p in premises) else 'it names none of the premises')
         chosen = next(p for p in premises if str(p.get('n')) == str(choice['first']))
         trace.event('book_chosen', why=choice.get('why', ''), premises=premises, chosen=chosen.get('n'))
         book = {'in_a_sentence': chosen.get('in_a_sentence', ''), 'question': chosen['question'], 'oppositions': oppositions, 'facts': chosen['facts']}
-        book['confrontations'] = (await self.ask('confront', 'Write the confrontations.\n{"confrontations":[{"id":"C1","who":[],"matter":"","wants":{"name":"what, of whom"},"cost_of_giving_way":{"name":""},'
-                                                 '"hidden":"who knows what the other does not","bears_on":["C2: how"],' + RESTS + '}]}', book, form=listed('confrontations')))['confrontations']
+        book['confrontations'] = (await self.ask('confront', book, form=listed('confrontations')))['confrontations']
         dangers = bool(survival.dangers(self.context))
-        outside = await self.ask('outside', 'Write what comes from outside, and what lies about as the play opens.'
-                                 + (f" Then say how often this world's own dangers should come upon them: {'; '.join(survival.STYLES)}." if dangers else '')
-                                 + '\n{"events":[{"id":"W1","at":"YYYY-MM-DDTHH:MM:SS","happens":"one plain sentence","to":["every one of the cast it reaches"],' + RESTS + '}],'
-                                 '"things":[{"id":"T1","thing":"two to five words","place":"a listed place, or leave out","holder":"the one of the cast who has it, or leave out","says":"what is written on it, if anything","shows":"F..",' + RESTS + '}]'
-                                 + (',"style":""' if dangers else '') + '}', book,
-                                 form=lambda d: missing(d, ('events', 'things'), may_be_empty=True))
+        outside = await self.ask('outside', book, form=lambda d: missing(d, ('events', 'things'), may_be_empty=True),
+                                 dangers=self.method.tell('outside_dangers', styles='; '.join(survival.STYLES)) if dangers else '',
+                                 style=self.method.tell('outside_style') if dangers else '')
         book.update(events=outside.get('events') or [], things=outside.get('things') or [])
         if dangers and outside.get('style') in survival.STYLES:
             book['style'] = outside['style']
@@ -211,17 +133,12 @@ class BookPlanner(Planner):
     async def check(self, book):
         """One reading of the whole by someone who did not write it, and one redo of what it finds. What is left
         after that is played: a judge asked again found a fault every time (31 of 36)."""
-        faults = (await self.ask('check', 'You did not write this play book. Judge it, on the grounds for rejection only. Cite parts by id (the question is Q), say which scene could not be played and why, '
-                                 'and name the part where the fault ENTERED. Most parts should pass; if all do, give an empty list.\n'
-                                 '{"faults":[{"ground":"inconsistent | no freedom","parts":["ids"],"scene_stopped":"","why":"","at_fault":"one id"}]}', book,
-                                 form=lambda d: '' if isinstance(d.get('faults'), list) else "no 'faults'"))['faults']
+        faults = (await self.ask('check', book, form=lambda d: '' if isinstance(d.get('faults'), list) else "no 'faults'"))['faults']
         trace.event('book_checked', faults=faults)
         if not faults:
             return
         ids = sorted({str(f.get('at_fault')) for f in faults if isinstance(f, dict)})
-        parts = (await self.ask('redo', f"These faults were found:\n{json.dumps(faults, indent=1, ensure_ascii=False)}\nRewrite the parts at fault ({', '.join(ids)}) so that each fault is gone at its source, "
-                                'and any other part that can no longer stand because of your change. Give each rewritten part whole, in the same form, with the same id, and no longer than it was; '
-                                'leave out the parts that stand. The question, if it must change, is {"id":"Q","question":""}.\n{"parts":[]}', book,
+        parts = (await self.ask('redo', book, faults=_text(faults), ids=', '.join(ids),
                                 form=lambda d: '' if isinstance(d.get('parts'), list) else "no 'parts'"))['parts']
         changed = []
         for part in (p for p in parts if isinstance(p, dict)):
@@ -243,9 +160,9 @@ class BookPlanner(Planner):
                  for k, v in self.book.items() if k in ('in_a_sentence', 'question', 'oppositions', 'confrontations')}
         again = ''
         for attempt in range(2):
-            prompt = ACT.format(number=number, acts=W.screenplay.act_count, sketch=self._people(), book=_text(known), standing=standing.text(),
-                                purpose=PURPOSE[standing.kind], rules='\n'.join(f'- {r}' for r in stage.SCENE_RULES_BY_CLOCK.split('\n')),
-                                jump=survival.REAL_JUMP_HOURS, places=stage.ground(W), body_rule=survival.PLAN_RULE if survival.config(W) else '', again=again)
+            prompt = self.method.tell('act', number=number, acts=W.screenplay.act_count, sketch=self._people(), book=_text(known), standing=standing.text(),
+                                      purpose=self.method.tell(f'act_{standing.kind}'), rules='\n'.join(f'- {r}' for r in stage.SCENE_RULES_BY_CLOCK.split('\n')),
+                                      jump=survival.REAL_JUMP_HOURS, places=stage.ground(W), body_rule=survival.PLAN_RULE if survival.config(W) else '', again=again) + '\n</end>'
             reply = await asyncio.to_thread(W.llm.ask, {}, [UserMessage(content=prompt)], tag='book.act', stops=['</end>'], max_tokens=6000)
             act = json_reply.parse(reply)
             valid, result = False, 'not a JSON object'
@@ -263,7 +180,7 @@ class BookPlanner(Planner):
                 return act
             self.fault = str(result)
             trace.event('act_refused', act=number, reason=self.fault, attempt=attempt + 1)
-            again = f'\nYour last answer could not be used: {self.fault}. Write the whole act again, corrected.\n'
+            again = self.method.tell('act_again', fault=self.fault)
         return None
 
     def _people(self):

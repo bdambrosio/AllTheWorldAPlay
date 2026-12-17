@@ -18,6 +18,7 @@ from sim.narrativeCharacter import NarrativeCharacter
 from sim.memory.core import NarrativeSummary
 from utils.VoiceService import VoiceService
 from utils import hash_utils, llm_api, json_reply
+from utils.embedding_model import get_embedding_model
 from utils.Messages import UserMessage, SystemMessage
 import utils.xml_utils as xml
 from datetime import datetime, timedelta
@@ -165,7 +166,7 @@ class Context():
         self.record_entries = []
         self.scene_integrated_task_plan_index = 0 # using explicit index allows cog cycle to insert tasks!
         self.current_act = None
-        self.embedding_model = None
+        self.embedding_model = get_embedding_model()   # the engine's own, whoever plans: a scene's tasks are compared by it (embed_task)
         
 
         for actor in self.actors + self.extras + self.npcs:
