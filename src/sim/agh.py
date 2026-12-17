@@ -14,7 +14,7 @@ import sim.record as record
 import sim.resolver as resolver
 import sim.keeper as keeper
 import sim.scene as scene_owner
-from sim import outside
+from sim import chance, outside
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '../../')))
@@ -942,7 +942,7 @@ Here are this character's goals:
         trace.event('task_check', character=self.name, task_id=task.id, task=task.name,
                     satisfied=bool(satisfied), progress=progress, acts=len(task.acts))
         # basic timeout on task; Says weigh 3, so a talk-only task ends after ~2 Says
-        if satisfied or weighted_acts > random.randint(MAX_ACTS_PER_TASK + 2, MAX_ACTS_PER_TASK + 4):
+        if satisfied or weighted_acts > chance.rng('task').randint(MAX_ACTS_PER_TASK + 2, MAX_ACTS_PER_TASK + 4):
             trace.event('task_end', character=self.name, task_id=task.id, task=task.name,
                         outcome='satisfied' if satisfied else 'timeout', acts=len(task.acts), progress=progress,
                         goal_id=task.goal.id if task.goal else None)
@@ -2281,7 +2281,7 @@ Respond only with the one act.
             elif verdict['awaiting']:
                 over = lines > 12 + run   # a question is answered, but not for ever
             else:
-                over = verdict['beat'] == 'done' or owner.winding or lines > random.randint(8, 10) + run
+                over = verdict['beat'] == 'done' or owner.winding or lines > chance.rng('talk').randint(8, 10) + run
             trace.event('talk_check', listener=self.name, lines=lines, beat=verdict['beat'], awaiting=verdict['awaiting'], over=bool(over))
             return bool(over)
         keeper = scene_owner.budget_of(self.context)
@@ -2321,7 +2321,7 @@ End your response with:
         # force end to run_on conversations
         # talk at ease runs longer than talk under pressure (the scene's kind, stage.KINDS)
         run = 6 if stage.kind(self) in ('shared job', 'lull', 'confession', 'play') else 0
-        end_point = rating > 7 or (random.randint(4, 10) < rating) or ((rating + len(transcript.split('\n')) + getattr(dialog, 'carried', 0)) > random.randint(8,10) + run)
+        end_point = rating > 7 or (chance.rng('talk').randint(4, 10) < rating) or ((rating + len(transcript.split('\n')) + getattr(dialog, 'carried', 0)) > chance.rng('talk').randint(8, 10) + run)
         print(f'{self.name} natural_dialog_end: rating: {rating}, {end_point}')
         return end_point
     

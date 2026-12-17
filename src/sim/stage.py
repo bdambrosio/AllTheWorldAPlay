@@ -49,12 +49,12 @@ LOCATION_FIELD = ('"location": string, // a place named under Places (e.g. its e
                   ' "kind": "confrontation" | "shared job" | "lull" | "confession" | "play", // confrontation: one presses, the other resists. '
                   'shared job: something has to be done with the hands, and the talk goes on beside it. lull: the pressure is off; they rest, eat, '
                   'look about, talk of what is not urgent. confession: one tells what they have kept back, or comes near it. play: a game, a joke, a dare')
-SCENE_RULES = """Scenes within an act are continuous: each starts where the previous one ended, and when it ended unless its "when" names a later part of the day.
-Set a scene where its action can happen: Places lists the places of this world, how far each is, and what the world has rules for there.
-Give a scene a different location only when the action must move there; the cast then walks, which takes the time shown.
-A scene's title, set-up and ending must fit its "when": a scene called a night watch has "when": "night". When a scene moves the play on, hours pass off stage and the cast is taken to have eaten, drunk and rested as it could: do not spend the scene on that. Move the play on at most once within an act; the clock times you write are not used for this.
-A jump to a distant place belongs at the start of an act.
-A scene's set-up and ending do not say what becomes of bodies (someone fed, watered, rested, hurt), nor how a danger ends: the world settles that when the scene is played. What a scene needs done physically for its ending to make sense (a drink taken, a thing handed over, a paper signed) is so only if a character does it in that scene.
+# What every writer of scenes is held to, and, for one whose scenes go by "when", what is said of the hours.
+_HOURS = ("""Scenes within an act are continuous: each starts where the previous one ended, and when it ended unless its "when" names a later part of the day.""", """A scene's title, set-up and ending must fit its "when": a scene called a night watch has "when": "night". When a scene moves the play on, hours pass off stage and the cast is taken to have eaten, drunk and rested as it could: do not spend the scene on that. Move the play on at most once within an act; the clock times you write are not used for this.
+A jump to a distant place belongs at the start of an act.""")
+_PLACED = """Set a scene where its action can happen: Places lists the places of this world, how far each is, and what the world has rules for there.
+Give a scene a different location only when the action must move there; the cast then walks, which takes the time shown."""
+_PLAYED = """A scene's set-up and ending do not say what becomes of bodies (someone fed, watered, rested, hurt), nor how a danger ends: the world settles that when the scene is played. What a scene needs done physically for its ending to make sense (a drink taken, a thing handed over, a paper signed) is so only if a character does it in that scene.
 Someone the cast list says takes part by radio or phone is in a scene by voice only: never at its place, never handed anything or touched.
 Not every scene is a confrontation: people are known by how they work, rest, joke and tell things as much as by how they fight.
 No scene is made only of people keeping things back. Whatever each has to guard, at least one of those in a scene comes to it wanting to tell, give or settle something, and their goal says what: a scene in which every goal is to hold out, put off or find out without giving has nobody to turn it.
@@ -64,6 +64,8 @@ A thing a scene needs that nobody has yet is there only if someone makes or gets
 Trust, forgiveness, love or an alliance is never an ending merely declared ("says she trusts him"). It is shown by what it costs: telling something that exposes the teller, giving up a position held until now, or letting go of a way out (staying when one could leave, letting the other lead or keep the watch). A thing handed over counts only when it is a thing the world holds.
 What a scene settles goes by its kind. A confrontation: a matter between them, granted or refused. A confession: whether a thing is told. A shared job, a lull, play: what they come to know of each other, or get done together; there is nothing in it to win, and nobody is pressed to an answer.
 A matter that is due is not put off ("later", "tomorrow", "on the road"): what a character will not give is refused there, and the next scene goes on from the refusal, not back to the question."""
+SCENE_RULES = '\n'.join([_HOURS[0], _PLACED, _HOURS[1], _PLAYED])
+SCENE_RULES_BY_CLOCK = f'{_PLACED}\n{_PLAYED}'   # for one whose scenes go by the clock (sim/book_planner.py)
 
 
 def here(character):

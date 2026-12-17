@@ -294,6 +294,7 @@ PLAN_TAGS = frozenset((
     'scene.outcomes',   # a scene's planned ending as what to watch for (sim/scene.py): written once, read at every check
     'scene.beats',      # the actors' proposals arranged into the scene's beats (sim/scene.py)
     'check_post_state_ambiguity',
+    'book.oppositions', 'book.premises', 'book.choose', 'book.confront', 'book.outside', 'book.check', 'book.redo', 'book.act',   # a play book, and an act from it (sim/book_planner.py)
     'director.answers', 'director.behind', 'director.read',   # what lies behind a play that stands on a question (sim/director.py)
     'stage.resolve_deed', 'stage.resolve_say', 'stage.check_scene'))   # what a deed or a line does in the world as it stands (sim/resolver.py); the last is offline (sim/scene_check.py)
 # How hard a call thinks where nothing else says (set_reasoning): the resolver was tested at low.

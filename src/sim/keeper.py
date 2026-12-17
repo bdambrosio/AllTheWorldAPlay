@@ -25,13 +25,12 @@ never rewritten.
 
 Not yet played: tried on recorded and invented deeds only (logs/review-20261119/physical).
 """
-import os, re, json, random
+import os, re, json
 from datetime import timedelta
 
-from sim import world
+from sim import chance, world
 from sim.trace import trace
 
-_rng = random.Random()
 KEEPS_OFF = 'keeps off'
 KEPT = 'kept'   # the part a deed is made of when the keeper placed it (record.judge, survival._do_one)
 
@@ -355,7 +354,7 @@ def _spend(context, character, name, change, verb):
         if _real(context, item) and _find(context, character, item) is None and not _place_gives(context, character, item):
             return f"{character.name} cannot {verb} the {name}: there is no {item} to use."
     context.simulation_time += timedelta(minutes=change['minutes'])
-    if _rng.random() >= change['chance']:
+    if chance.rng('works').random() >= change['chance']:
         return f"{character.name} tries to {verb} the {name}, and it does not come off."
     for item in change['uses_up']:
         used = _find(context, character, item)

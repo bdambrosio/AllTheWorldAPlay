@@ -86,6 +86,8 @@ Three models share a play, set in `src/plays/config.py`:
 
 `ATWAP_LLM=vllm ./start-local.sh` plays the parts on a local model instead (an OpenAI-compatible server on port 5000), and with `ATWAP_PLAN_LLM=same ATWAP_LINE_LLM=none ATWAP_DIRECTOR_LLMS=vllm` as well that model does everything, so no keys are needed; the plays are much weaker that way.
 
+`ATWAP_PLANNER=book ./start-local.sh` has the whole play thought out as a play book before it opens (a minute or two), and each act written from the book and from what was really played; the book is shown in the Director's Chair and kept in `~/.local/share/alltheworldaplay/books/`. `ATWAP_BOOK=<path>` with it plays a saved book. `ATWAP_SEED=<seed>` repeats a performance's dice (the seed is in its trace), not the models' words.
+
 You need:
 
 - the keys above in `~/.config/secrets.env`;

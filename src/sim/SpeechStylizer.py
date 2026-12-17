@@ -10,6 +10,7 @@ from sentence_transformers import SentenceTransformer
 from sim.cognitive.EmotionalStance import Arousal, Orientation, Tone
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 import random
+from sim import chance
 from typing import Dict, List, Optional
 from utils.Messages import SystemMessage, UserMessage
 import utils.hash_utils as hash_utils
@@ -56,7 +57,7 @@ class SpeechStylizer:
         self.char: NarrativeCharacter = character
         self.global_var = max(0.0, min(1.0, global_variability))
         self.rotation_period = max(1, style_rotation_period)
-        self.rng = rng or random.Random()
+        self.rng = rng or random.Random(f'{chance.seed()}:{character.name}')
 
         self._base_style = self._extract_personality_style()
         if _voice_embeddings is None:

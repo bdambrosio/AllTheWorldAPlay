@@ -36,7 +36,9 @@
 | | The scene owner (`sim/scene.py`) | The order of the beats the actors proposed; when the scene has arrived |
 | **Beat** | The actors, and the world's ruling on each deed | What is said and done, and what comes of it |
 
-**Who plans above the scene can be changed.** The engine asks a planner three things (`sim/planner.py`): the opening, each act, and a word on why a scene is there. The table's play and act levels are the house planner's (`sim/house_planner.py`), except each lead's pursuit, the dangers, and `director.read`, which are the engine's with any planner. A planner is handed where the play stands (`sim/standing.py`), gathered from the records when an act is to be written and kept nowhere. What a planner keeps for itself is shown in the Director's Chair (Play book) and read by nothing else.
+**Who plans above the scene can be changed.** The engine asks a planner three things (`sim/planner.py`): the opening, each act, and a word on why a scene is there. The table's play and act levels are the house planner's (`sim/house_planner.py`), except each lead's pursuit, the dangers, and `director.read`, which are the engine's with any planner. A planner is handed where the play stands (`sim/standing.py`), gathered from the records when an act is to be written and kept nowhere. With the play book planner (`sim/book_planner.py`, `ATWAP_PLANNER=book`) the question, the facts, the things, what comes from outside and how often a danger comes are all settled in the book before the play; each act is written in one call just before it is played, from the book and the record; there is no director's person, no framework and no closing act after the third. When a matter is put is decided by what the book's planner puts in each act, and by nothing else. `ATWAP_BOOK=<path>` plays a saved book.
+
+What a planner keeps for itself is shown in the Director's Chair (Play book) and read by nothing else.
 
 An actor is told the story's question, what the act is about and its part in it, and what the scene is to settle, always as a question left open. It is not told the scenes to come, or another character's part.
 

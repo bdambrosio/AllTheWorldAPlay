@@ -285,7 +285,7 @@ trust and a walk to the next place).
 
 ### 2.1 Before the play: what is drawn
 
-One seed per performance, written to the trace. `ATWAP_SEED` replays the draws (not the wording).
+One seed per performance, written to the trace (`run_start`). `ATWAP_SEED` replays the draws (not the wording): the director's, the town's layout and every other use of chance in the engine (`sim/chance.py`). `ATWAP_WORLD_SEED` sets the town's alone.
 
 | draw | from | how |
 |---|---|---|

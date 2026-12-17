@@ -12,7 +12,8 @@ goes in Opening.book, which the engine stores and shows in the Director's Chair 
 form of a play book can change without the engine, or the view of it, changing.
 
 The planner of a play is named by its file (W.planner = 'house') or by ATWAP_PLANNER. 'house' is the
-director, the framework of an act and the playwright (sim/house_planner.py).
+director, the framework of an act and the playwright (sim/house_planner.py); 'book' writes a play book first
+(sim/book_planner.py).
 """
 from __future__ import annotations
 
@@ -23,7 +24,7 @@ from datetime import datetime
 
 from sim.trace import trace
 
-PLANNERS = {'house': ('sim.house_planner', 'HousePlanner')}
+PLANNERS = {'house': ('sim.house_planner', 'HousePlanner'), 'book': ('sim.book_planner', 'BookPlanner')}
 
 
 @dataclass
@@ -85,6 +86,9 @@ def fit(context, opening):
     for fact in opening.facts:
         fact['known_to'] = names(fact.get('known_to'), fact['text'])
         fact.setdefault('open', False)
+    for thing in [t for t in opening.things if not (t.get('place') or t.get('holder'))]:
+        opening.things.remove(thing)
+        left_out.append({'thing': thing['thing'], 'why': 'it is nowhere and with nobody'})
     events = []
     for e in opening.events:
         try:

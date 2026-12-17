@@ -20,6 +20,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from sim import chance
+
 TRACE_DIR = Path.home() / '.local' / 'share' / 'alltheworldaplay' / 'logs' / 'traces'
 
 
@@ -46,7 +48,7 @@ class PlayTrace:
         self._pictures = 0
         self._calls, self._latest = 0, {}
         self._file = open(self.path, 'a', buffering=1)
-        self.event('run_start', play=play_name)
+        self.event('run_start', play=play_name, seed=chance.start())
         return self.path
 
     def close(self):

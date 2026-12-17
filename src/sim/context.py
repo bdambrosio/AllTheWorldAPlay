@@ -32,7 +32,7 @@ import sim.scene as scene_owner
 import sim.stage as stage
 import sim.director as director
 import sim.record as record
-from sim import outside, planner, standing
+from sim import chance, outside, planner, standing
 from sim.screenplay import Screenplay
 from sim import ablation, ledger, keeper, resolver, world
 from sim.character_dataclasses import Stack, Act, Task, Goal, datetime_handler, parse_duration
@@ -1361,7 +1361,7 @@ End your response with:
             f"An urgent need or problem suddenly arises for someone"
         ]
         
-        return random.choice(character_events)
+        return chance.rng('happenings').choice(character_events)
     
     async def generate_resource_intervention(self):
         """Generate a resource-based intervention event"""
@@ -1373,7 +1373,7 @@ End your response with:
             f"A new opportunity or option becomes apparent"
         ]
         
-        return random.choice(resource_events)
+        return chance.rng('happenings').choice(resource_events)
 
     def advance_time(self):
         """Advance simulation clock by time_step"""

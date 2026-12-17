@@ -60,7 +60,6 @@ Config shape (see plays/scenarios/forest.py, rural.py, apocalypse.py ...):
 """
 from __future__ import annotations
 
-import random
 import os
 import re
 from dataclasses import dataclass, field
@@ -68,11 +67,10 @@ from datetime import datetime, timedelta
 from typing import Optional
 
 from sim.trace import trace
-from sim import ablation, keeper, ledger, world
+from sim import ablation, chance, keeper, ledger, world
 
 DEFAULT_HARM = {'name': 'injury', 'words': ('unhurt', 'bruised', 'injured', 'badly hurt')}
 NEED_FELT = 0.3            # below this a need is not felt ('not hungry'): Body words change here
-_rng = random.Random()
 
 
 def config(context) -> Optional[dict]:
@@ -1327,7 +1325,7 @@ def _start_threat(context, hazard, anchor, exposed):
     context._hazards_started = getattr(context, '_hazards_started', 0) + 1
     context._act_dangers = getattr(context, '_act_dangers', 0) + 1
     source_id = None
-    loc = world.danger_start(context, _here(anchor), _rng)
+    loc = world.danger_start(context, _here(anchor), chance.rng('danger'))
     targets = [c.name for c in exposed if world.danger_reaches(context, _here(anchor), _here(c))]
     for c in exposed:
         if c.name in targets:
@@ -1362,8 +1360,7 @@ def director_danger(context, cast, scene=None):
     """The director brings a danger upon the scene about to be played, as often as the style it
     chose for this performance has it and never twice in an act: one of those this world says
     threaten people, as it would come at this hour and place. Returns what it is, or None."""
-    chance = STYLES[style(context)][0]
-    if not may_come_on(context) or _rng.random() >= chance:
+    if not may_come_on(context) or chance.rng('danger').random() >= STYLES[style(context)][0]:
         return None
     exposed = [c for c in cast if getattr(c, 'body', None) is not None and world.on(c)]
     if not exposed:

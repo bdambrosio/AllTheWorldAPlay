@@ -25,6 +25,8 @@ Played once (lost-20261119-084100), with the question still written in the play 
 """
 import os, re, json, random
 
+from sim import chance
+
 SKETCH = """<setting>
 {setting}
 </setting>
@@ -256,7 +258,7 @@ def question(context, setting, people, places):
     """The question the play stands on tonight, written from the sketch by one of the backends
     (which one is by chance); '' when it could not be made."""
     from sim.trace import trace
-    name, llm, tag = random.Random(os.environ.get('ATWAP_SEED') or None).choice(_backends(context))
+    name, llm, tag = random.Random(chance.seed()).choice(_backends(context))
     earlier = history(context.play_file, key='question')
     reply = _ask(llm, QUESTION.format(setting=setting, people=people, places=places,
                                       earlier='\n'.join(f'- {q}' for q in earlier) or 'None: this is the first night.'), tag, 300)
@@ -271,7 +273,7 @@ def settle(context, setting, people, places, leads):
     from sim.trace import trace
     standing = context.standing_question
     base = dict(setting=setting, people=people, places=places, standing=standing)
-    seed = os.environ.get('ATWAP_SEED') or str(random.random())
+    seed = chance.seed()
     rng = random.Random(seed)
     with_person = rng.random() < 0.75
     prompt = ANSWERS.format(**base, person_rule=PERSON if with_person else NO_PERSON)

@@ -2,6 +2,8 @@ import random
 import math
 from typing import List, Tuple, TypeVar, Any
 
+rng = random   # the dice; a performance gives its own (sim/chance.py)
+
 T = TypeVar('T')  # Generic type for the items
 
 def exp_weighted_choice(items, decay=0.5):
@@ -23,7 +25,7 @@ def exp_weighted_choice(items, decay=0.5):
     total = sum(weights)
     weights = [w/total for w in weights]
     
-    return random.choices(items, weights=weights, k=1)[0]
+    return rng.choices(items, weights=weights, k=1)[0]
 
 def pick_weighted(scored_items: List[Tuple[T, float]], weight: float = 1.0, normalization=100.0, n: int = 1) -> List[T]:
     """Choose up to n items randomly weighted by score without replacement.
@@ -57,7 +59,7 @@ def pick_weighted(scored_items: List[Tuple[T, float]], weight: float = 1.0, norm
         max_score = max(score for _, score in remaining_items)
         if max_score == 0:
             # If all scores are 0, choose randomly
-            item = random.choice(remaining_items)[0]
+            item = rng.choice(remaining_items)[0]
             chosen.append(item)
             remaining_items = [x for x in remaining_items if x[0] is not item]
             continue
@@ -69,12 +71,12 @@ def pick_weighted(scored_items: List[Tuple[T, float]], weight: float = 1.0, norm
         # Calculate cumulative probabilities
         total = sum(score for _, score in weighted_scores)
         if total == 0:
-            item = random.choice(remaining_items)[0]
+            item = rng.choice(remaining_items)[0]
             chosen.append(item)
             remaining_items = [x for x in remaining_items if x[0] is not item]
             continue
             
-        r = random.uniform(0, total)
+        r = rng.uniform(0, total)
         cumulative = 0
         selected = False
         for item, score in weighted_scores:

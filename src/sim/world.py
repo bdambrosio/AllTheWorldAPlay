@@ -14,6 +14,7 @@ import logging
 import os
 import re
 
+from sim import chance
 from sim.land import Land, Place, Standing, bearing   # noqa: F401  (Place and bearing are part of what is asked here)
 
 logger = logging.getLogger('simulation_core')
@@ -28,7 +29,7 @@ def _land(context):
 def build(context, scenario_module):
     """Lay out the world of a performance from its world file."""
     from sim.trace import trace
-    context.land = Land(context, scenario_module, seed=int(os.environ['ATWAP_WORLD_SEED']) if os.environ.get('ATWAP_WORLD_SEED') else None)
+    context.land = Land(context, scenario_module, seed=int(os.environ['ATWAP_WORLD_SEED']) if os.environ.get('ATWAP_WORLD_SEED') else chance.rng('land').randrange(1 << 30))
     # the places as laid out, so that what a prompt was shown of them can be made again from a trace
     trace.event('world_built', seed=context.land.seed, places=[
         {'id': p.id, 'of_kind': p.kind, 'at': list(p.xy), 'radius': p.radius, 'region': p.region, 'description': p.description}
