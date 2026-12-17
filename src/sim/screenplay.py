@@ -37,6 +37,7 @@ class ActRecord:
     plan: Optional[dict] = None        # the integrated act that is performed
     summary: str = ''                  # what happened: scene wrap-ups and assessed outcomes
     post_state: str = ''               # what the next act starts from
+    scenes: list = field(default_factory=list)   # each scene as it was played (Context.run_scene): {'title', 'place', 'from', 'to', 'who', 'matter', 'came_to', 'left'}
 
     @property
     def title(self):
@@ -57,7 +58,10 @@ class Screenplay:
     standing: bool = False                         # the play stands on a question from its sketch (sim/director.py): its facts are to be found
     known: dict = field(default_factory=dict)      # {name: what that person has come to, of what is so} (director.read)
     threads: list = field(default_factory=list)    # [{'kind': 'found'|'told', 'who', 'what', 'scene'}]: what the play has planted
-    act_count: int = 3                             # acts that carry the story; a closing act follows
+    act_count: int = 3                             # acts that carry the story
+    closing_act: bool = True                       # whether one more follows them, to close
+    events: list = field(default_factory=list)     # [{'at', 'what', 'to': [names], 'fell': when it did, or None}]: what comes from outside (sim/outside.py)
+    book: dict = field(default_factory=dict)       # {'by': the planner, 'content': its own}: shown in the Director's Chair, read by nobody in the engine
     acts: list = field(default_factory=list)       # [ActRecord], in the order played
 
     # ----------------------------------------------------------------- the question
@@ -149,6 +153,8 @@ class Screenplay:
         return {'question': dict(self.question), 'frame': dict(self.frame),
                 'facts': [dict(f) for f in self.facts], 'clues': [dict(c) for c in self.clues], 'marks': [dict(m) for m in self.marks],
                 'threads': [dict(t) for t in self.threads], 'known': dict(self.known),
+                'events': [{'at': f"{e['at']:%a %H:%M}", 'what': e['what'], 'to': list(e['to']), 'fell': bool(e['fell'])} for e in self.events],
+                'book': dict(self.book), 'closing_act': self.closing_act,
                 'act_count': self.act_count, 'acts': [act(a) for a in self.acts]}
 
     # ----------------------------------------------------------------- the threads

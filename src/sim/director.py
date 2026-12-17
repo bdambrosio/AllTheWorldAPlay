@@ -18,8 +18,8 @@ the terms of their choice. So it settles little:
   read      after each act, what of it the characters have now come to, by their own doing
 
 No steer and no planned choice: the act planners are given the question and told not to answer it
-for anyone (Context.episode_note). What is written here comes back in the line forms
-Context.frame_episode already reads (#fact, #clue, #past), with #person added.
+for anyone (HousePlanner.episode_note). What is written here comes back in the line forms
+HousePlanner.settle_opening already reads (#fact, #clue, #past), with #person added.
 
 Played once (lost-20261119-084100), with the question still written in the play file.
 """
@@ -267,7 +267,7 @@ def question(context, setting, people, places):
 
 def settle(context, setting, people, places, leads):
     """Settle what is so behind the standing question tonight. Returns the reply in the line forms
-    frame_episode reads (#fact, #clue, #past, and #person), '' when it could not be made."""
+    HousePlanner.settle_opening reads (#fact, #clue, #past, and #person), '' when it could not be made."""
     from sim.trace import trace
     standing = context.standing_question
     base = dict(setting=setting, people=people, places=places, standing=standing)

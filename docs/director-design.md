@@ -268,7 +268,7 @@ So what is built (`src/sim/director.py`, Bruce's go-ahead 2026-11-18) is lighter
   who knows a part and wants something of their own. The person is made a played character at
   their place. Nothing says what they will tell.
 - No steer and no planned choice. The act planners are given the question and told to plan no
-  scene that answers it for anyone (`Context.episode_note`).
+  scene that answers it for anyone (`HousePlanner.episode_note`).
 - **read**: after each act, what each leading person has now come to, and which of the matters
   still open fell in the act; the next act's planners are told.
 

@@ -14,6 +14,7 @@ import sim.record as record
 import sim.resolver as resolver
 import sim.keeper as keeper
 import sim.scene as scene_owner
+from sim import outside
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '../../')))
@@ -330,7 +331,7 @@ End your response with:
         stylizer = getattr(self, 'speech_stylizer', None)
         if stylizer is not None and stylizer.voice_line():
             description += f'\nHow you speak: {stylizer.voice_line()}.'
-        if getattr(self, 'own_past', ''):   # settled by the director at the start (Context.frame_episode)
+        if getattr(self, 'own_past', ''):   # settled by the director at the start (HousePlanner.settle_opening)
             description += f'\nFrom your own past, known here to you alone unless you tell it: {self.own_past}'
         if self.actor_models.get_known_actor_relationship(self.name):
             description += '\n\n' + self.actor_models.get_known_actor_relationship(self.name)
@@ -3586,6 +3587,7 @@ End your response with:
             # after the gang had hit
             with self.context.committing('hazard'):
                 survival.hazard_tick(self.context)
+            outside.come_due(self.context)
  
                
             # Did we push opportunistic subtasks? This should be obv

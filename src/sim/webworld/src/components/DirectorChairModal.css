@@ -277,3 +277,40 @@
   color: #ccc;
   font-size: 0.9em;
 }
+
+/* ---- the play book ---- */
+.book-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  color: #999;
+}
+
+.book-open {
+  margin-left: auto;
+  color: #90cdf4;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.book-open:focus-within {
+  outline: 2px solid #90cdf4;
+}
+
+.book-open input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.plan-field.book-inner {
+  display: block;
+}
+
+.book-inner > .plan-value {
+  display: block;
+  padding-left: 14px;
+}

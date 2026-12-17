@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import PlayBook from './PlayBook';
 import './DirectorChairModal.css';
 
 const QUESTION_PARTS = [['stakes', 'At stake'], ['tension', 'What pulls against what'],
@@ -92,7 +93,8 @@ function Plan({ plan }) {
   const acts = plan.acts || [];
   const settled = q.text || q.question || acts.length > 0 || (plan.facts || []).length > 0;
   if (!settled) return <div className="plan-empty">Nothing is settled yet: the plan is written when the play is run.</div>;
-  const toCome = (plan.act_count || 0) + 1 - acts.length;
+  const closes = plan.closing_act !== false;   // a closing act follows those that carry the story
+  const toCome = (plan.act_count || 0) + (closes ? 1 : 0) - acts.length;
   return (
     <div className="plan">
       <div className="plan-section">
@@ -130,6 +132,18 @@ function Plan({ plan }) {
               <li key={i}>
                 {c.thing}, at {c.place}{c.hidden ? ' (hidden)' : ''}: {c.touches}
                 {c.says ? <div className="plan-quote">It reads: {c.says}</div> : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {(plan.events || []).length > 0 && (
+        <div className="plan-section">
+          <h4>What comes from outside</h4>
+          <ul className="plan-list">
+            {plan.events.map((e, i) => (
+              <li key={i}>
+                {e.at}: {e.what} <em>(reaches {e.to.join(', ')}; {e.fell ? 'has happened' : 'to come'})</em>
               </li>
             ))}
           </ul>
@@ -180,7 +194,7 @@ function Plan({ plan }) {
         {acts.map(act => <Act key={act.number} act={act} now={plan.now} />)}
         {plan.act_count > 0 && toCome > 0 && (
           <div className="plan-empty">
-            {toCome} more {toCome === 1 ? 'act' : 'acts'} to come (the last is the closing act); each is written when the one before it has been played.
+            {toCome} more {toCome === 1 ? 'act' : 'acts'} to come{closes ? ' (the last is the closing act)' : ''}; each is written when the one before it has been played.
           </div>
         )}
         {acts.length === 0 && <div className="plan-empty">No act has been written yet.</div>}
@@ -218,7 +232,7 @@ function DirectorChairModal({ names, plan, manual, replay, onSave, onRefreshPlan
           <h3>Director's Chair</h3>
           <div>
             {tab === 'controls' && <button onClick={() => { onSave(chosen); onClose(); }}>Save</button>}
-            {tab === 'plan' && !replay && <button onClick={onRefreshPlan}>Refresh</button>}
+            {tab !== 'controls' && !replay && <button onClick={onRefreshPlan}>Refresh</button>}
             <button onClick={onClose}>×</button>
           </div>
         </div>
@@ -227,6 +241,7 @@ function DirectorChairModal({ names, plan, manual, replay, onSave, onRefreshPlan
           <button className={tab === 'controls' ? 'active' : ''} disabled={replay} title={replay ? 'Not in a replay' : undefined}
             onClick={() => setTab('controls')}>Controls</button>
           <button className={tab === 'plan' ? 'active' : ''} onClick={() => setTab('plan')}>Plan</button>
+          <button className={tab === 'book' ? 'active' : ''} onClick={() => setTab('book')}>Play book</button>
         </div>
 
         {tab === 'controls' && <>
@@ -256,6 +271,7 @@ function DirectorChairModal({ names, plan, manual, replay, onSave, onRefreshPlan
         </>}
 
         {tab === 'plan' && <Plan plan={plan} />}
+        {tab === 'book' && <PlayBook book={plan && plan.book} />}
       </div>
     </div>
   );
