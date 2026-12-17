@@ -156,11 +156,9 @@ class BookPlanner(Planner):
         """What the book is written from: the setting, the people, what each has on its mind, the places and the
         facts of this world, what stands as it opens, the hour."""
         W = self.context
-        people = '\n'.join(f"{c.name}{'' if c in W.actors else ' (a supporting part)'}: {' '.join((getattr(c, 'original_character', None) or c.character).split())} "
-                           f"Wants: {'; '.join(d.text for d in (c.drives or [])[:3])}" for c in W.everyone())
         told = lambda c: ' '.join(' '.join(i.content.split()) for i in c.perceptual_state.current_inputs[SensoryMode.INTERNAL])   # what the play file tells each alone
         minds = '\n'.join(f'{c.name}: {told(c)}' for c in W.everyone() if told(c))
-        return (f"<setting>\n{W.initial_state.strip()}\n</setting>\n\n<people>\n{people}\n</people>\n\n<places>\n{stage.ground(W)}\n</places>\n\n"
+        return (f"{self._people()}\n\n<places>\n{stage.ground(W)}\n</places>\n\n"
                 f"<on_each_mind_as_it_opens>\n{minds}\n</on_each_mind_as_it_opens>\n\n<what_stands>\n{survival.stands_note(W)}\n"
                 f"The play opens on {W.simulation_time:%A %d %B %Y at %H:%M}.\n</what_stands>")
 
@@ -269,10 +267,14 @@ class BookPlanner(Planner):
         return None
 
     def _people(self):
+        """The setting, the people, and what the play file says they are to each other."""
         W = self.context
         rows = [f"{c.name}{' (a lead)' if c in W.actors else ' (a supporting part)'}: {' '.join((getattr(c, 'original_character', None) or c.character).split())} "
                 f"Wants: {'; '.join(d.text for d in (c.drives or [])[:3])}" for c in W.everyone()]
-        return f"<setting>\n{W.initial_state.strip()}\n</setting>\n\n<people>\n" + '\n'.join(rows) + '\n</people>'
+        cast = {c.name for c in W.everyone()}
+        ties = [f'{a} is {tie} {b}.' for a, tie, b in W.reference_manager.declared if a in cast and b in cast]
+        return (f"<setting>\n{W.initial_state.strip()}\n</setting>\n\n<people>\n" + '\n'.join(rows) + '\n</people>'
+                + ('\n\n<what_they_are_to_each_other>\nThese are so, whoever knows it.\n' + '\n'.join(ties) + '\n</what_they_are_to_each_other>' if ties else ''))
 
     def brief(self, scene):
         ids = scene.get('confrontations') if isinstance(scene.get('confrontations'), list) else []

@@ -15,9 +15,10 @@ class ReferenceManager:
         # Simple dict of lists, indexed by character name
         self.context: Context = context
         self.relationships = {}
+        self.declared = []   # (one, what it is to the other, the other), as the play file says it: never a guess (discover_relationships)
         self.llm = llm
 
-    def declare_relationship(self, char1_name, relation, char2_name, reverse_relation):
+    def declare_relationship(self, char1_name, relation, char2_name, reverse_relation, guessed=False):
         # Will add both:
         # char1 relation char2
         # char2 reverse_relation char1
@@ -27,6 +28,8 @@ class ReferenceManager:
             self.relationships[char2_name] = []
         self.relationships[char1_name].append((relation, char2_name))
         self.relationships[char2_name].append((reverse_relation, char1_name))
+        if not guessed:
+            self.declared.append((char1_name, relation, char2_name))
         
     def get_relationships(self, char_name):
         return self.relationships.get(char_name, [])
@@ -92,7 +95,7 @@ class ReferenceManager:
                 if person1_id and person2_id:
                     # Add relationship variations
                     if relation1to2 and relation2to1:
-                        self.declare_relationship(person2_name, relation1to2, person1_name, relation2to1)
+                        self.declare_relationship(person2_name, relation1to2, person1_name, relation2to1, guessed=True)
                     
     def resolve_reference_with_llm(self, reference_text:str) -> Optional[Character]:
         """
