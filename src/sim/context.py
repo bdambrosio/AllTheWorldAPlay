@@ -183,7 +183,11 @@ class Context():
         self.reference_manager.discover_relationships()
         for actor in self.actors + self.extras + self.npcs:
             print(f"Context checking{actor.name} speech_stylizer: {actor.speech_stylizer}")
-            actor.look()
+            # each knows of the others; whom it sees waits for start(), when the play file has put
+            # everyone in place (all stand at centre stage here, and each recorded seeing the whole cast)
+            for other in self.actors + self.extras + self.npcs:
+                if other is not actor:
+                    actor.actor_models.get_actor_model(other.name, create_if_missing=True)
             #actor.generate_goal_alternatives()
             #actor.generate_task_alternatives() # don't have focus task yet
             actor.wakeup = False
@@ -458,6 +462,9 @@ class Context():
         return ('These people met as strangers. ' + ' '.join(lines)) if lines else ''
 
     async def start(self):
+        """The play file has been run: everyone is where the play opens, and looks about."""
+        for actor in self.everyone():
+            actor.look()
         voices = self.voice_service.get_voices()
         message = {'name':'', 'text':"play context initialized, creating characters..."}
         if voices:  # empty without an ElevenLabs key; voices[0] made plays unloadable then

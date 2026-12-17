@@ -681,10 +681,8 @@ End your response with:
         # update actor visibility.
         self.actor_models.set_all_actors_invisible()
         for actor in visible_actors:
-            new_actor = False
-            if not self.actor_models.known(actor.name):
-                new_actor = True
-            self.actor_models.get_actor_model(actor.name, create_if_missing=True).visible = True
+            model = self.actor_models.get_actor_model(actor.name, create_if_missing=True)
+            new_actor, model.seen, model.visible = not model.seen, True, True
             if new_actor:
                 # first encounter with an actor is a big deal!
                 perceptual_input = PerceptualInput(

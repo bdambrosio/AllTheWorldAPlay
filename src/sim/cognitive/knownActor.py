@@ -18,6 +18,7 @@ class KnownActor:
         self.canonical_name: str = other_agh.name
         self.name: str = other_agh.name
         self.visible: bool = False
+        self.seen: bool = False      # whether it has been in view since the play opened (known of is not seen)
         self.goal: str = ''
         self.dialog: Dialog = Dialog(self.owner, self.actor_agh)
         if owner is other_agh or owner.name == other_agh.name:
