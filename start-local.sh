@@ -1,12 +1,13 @@
 #!/bin/bash
 # Run ATWAP locally against an already-running vLLM server on :5000.
-#   image server : FLUX.2-klein on the spare GPU, :5008  (src/utils/klein_serve.py)
+#   image server : the Bonsai image server when one is already running on :4001 (it is not started or
+#                  stopped here); else FLUX.2-klein on the spare GPU, :5008  (src/utils/klein_serve.py)
 #   backend      : uvicorn main:app, :$BACKEND_PORT (8010; :8000 is taken on this box)
 #   UI           : React dev server, :3000
 # Logs go to ./logs/. Ctrl+C stops everything.
 #
 # Env overrides: BACKEND_PORT, IMAGE_GPU (nvidia-smi index for images + embeddings, default 0),
-#                NO_IMAGES=1 (grey placeholders instead of Klein), NO_TTS=1 (no voices)
+#                NO_IMAGES=1 (grey placeholders), BONSAI_URL (default http://127.0.0.1:4001), NO_TTS=1 (no voices)
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 BACKEND_PORT="${BACKEND_PORT:-8010}"
@@ -33,17 +34,24 @@ if ! curl -sf -m 3 http://localhost:5000/v1/models >/dev/null; then
     echo "WARNING: no vLLM server answering on :5000 — plays will fail until it is up" >&2
 fi
 
+BONSAI_URL="${BONSAI_URL:-http://127.0.0.1:4001}"
 pids=()
 cleanup() { echo "stopping..."; kill "${pids[@]}" 2>/dev/null || true; pkill -f "sim/simulation.py" 2>/dev/null || true; }
 trap cleanup EXIT INT TERM
 
 cd "$ROOT/src/utils"
 if [ "${NO_IMAGES:-0}" = 1 ]; then
+    IMAGES=":5008 (placeholders)"
     python blank_image_serve.py > "$LOGS/image.log" 2>&1 &
+    pids+=($!)
+elif curl -sf -m 3 "$BONSAI_URL/healthz" >/dev/null; then
+    IMAGES="$BONSAI_URL (Bonsai, already running)"
+    export IMAGE_URL="$BONSAI_URL/generate"
 else
+    IMAGES=":5008 (klein)"
     python klein_serve.py > "$LOGS/image.log" 2>&1 &
+    pids+=($!)
 fi
-pids+=($!)
 
 cd "$ROOT/src/sim"
 uvicorn main:app --port "$BACKEND_PORT" > "$LOGS/backend.log" 2>&1 &
@@ -53,6 +61,6 @@ cd "$ROOT/src/sim/webworld"
 REACT_APP_BACKEND_PORT="$BACKEND_PORT" BROWSER=none npm start > "$LOGS/ui.log" 2>&1 &
 pids+=($!)
 
-echo "image :5008, backend :$BACKEND_PORT, UI http://localhost:3000   (logs in $LOGS)"
+echo "image $IMAGES, backend :$BACKEND_PORT, UI http://localhost:3000   (logs in $LOGS)"
 wait -n
 echo "a service exited — see $LOGS" >&2

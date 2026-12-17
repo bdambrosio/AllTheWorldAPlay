@@ -4,6 +4,7 @@ server_name comes from src/plays/config.py. 'vllm' (an OpenAI-compatible server 
 LLM_BASE_URL, default http://localhost:5000/v1) is the path in use; the hosted-provider
 clients are imported only when their server_name is selected.
 """
+import random
 import json
 import logging
 import os
@@ -72,6 +73,9 @@ HAIKU_EFFORTS = ('off', 'low', 'medium', 'high')
 def haiku_budget(max_tokens):
     return 2 * max_tokens + 64
 IMAGE_URL = os.environ.get('IMAGE_URL', 'http://127.0.0.1:5008/generate_image')
+# a url that ends in /generate is a Bonsai image server (the same model, compressed), which has another
+# form of request. The variant is always named: its own default may be one that is not installed.
+IMAGE_BACKEND = os.environ.get('IMAGE_BACKEND', 'bonsai-ternary-gemlite')
 IMAGE_PATH = Path.home() / '.local/share/AllTheWorld/images'
 IMAGE_PATH.mkdir(parents=True, exist_ok=True)
 
@@ -90,15 +94,22 @@ def set_model(model):
 
 
 def generate_image(llm=None, description='', size='512x512', filepath='test.png', seed=None):
-    """Fetch an image from the local image server (utils/klein_serve.py); grey placeholder on failure.
+    """Fetch an image from the local image server (Bonsai, or utils/klein_serve.py); grey placeholder on failure.
     The prompt is sent as given: its style is the caller's to say (sim/stage.py picture). seed:
     the same seed and words give the same picture, which is how a character keeps a face."""
     image_content = None
     try:
-        response = requests.get(IMAGE_URL, params={"prompt": description, "size": size, **({"seed": seed} if seed is not None else {})},
-                                timeout=60)
+        if IMAGE_URL.rstrip('/').endswith('/generate'):
+            w, h = ((int(v) + 31) // 32 * 32 for v in size.lower().split('x'))   # it takes multiples of 32
+            response = requests.post(IMAGE_URL, json={"prompt": description, "width": w, "height": h, "backend": IMAGE_BACKEND,
+                                                      "seed": seed if seed is not None else random.randint(0, 2**32 - 1)}, timeout=120)
+        else:
+            response = requests.get(IMAGE_URL, params={"prompt": description, "size": size, **({"seed": seed} if seed is not None else {})},
+                                    timeout=60)
         if response.status_code == 200:
             image_content = response.content
+        else:
+            print(f'image server answered {response.status_code}: {response.text[:200]}; using placeholder image')
     except requests.RequestException as e:
         print(f'image server unavailable ({e}); using placeholder image')
     if image_content is None:

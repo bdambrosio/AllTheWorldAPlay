@@ -89,7 +89,7 @@ Three models share a play, set in `src/plays/config.py`:
 You need:
 
 - the keys above in `~/.config/secrets.env`;
-- a GPU with room for the image server (FLUX.2-klein, about 8 GB), or `NO_IMAGES=1` for grey placeholders;
+- a GPU with room for the image server (FLUX.2-klein, about 8 GB, or a Bonsai image server already running on :4001), or `NO_IMAGES=1` for grey placeholders;
 - Python 3.13 and `uv`, Node and npm.
 
 ```
@@ -100,7 +100,7 @@ uv venv --python 3.13 .venv
 uv pip install --python .venv/bin/python -r src/requirements-local.txt
 (cd src/sim/webworld && npm install)
 
-NO_TTS=1 ./start-local.sh        # image server :5008, backend :8010, UI :3000
+NO_TTS=1 ./start-local.sh        # image server :5008 (or Bonsai, if up), backend :8010, UI :3000
 ```
 
 Then open http://localhost:3000, click Plays, pick a play, Load, and Run. Planning the first act takes a minute or two before anything appears.
