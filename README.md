@@ -1,5 +1,58 @@
 ## ImprovAI[^1]: All the World's a Play
 
+### What we think a play is, and what we are trying to find out
+
+A play is not a text. It is people who want things, put where those wants are tested, with an audience watching what they do. The writing that matters most is done before a word of dialogue exists: who these people are, what each holds to and holds dear, what is pressing on them tonight, and when each thing falls due. Given that, the lines are what such people would say.
+
+So we do not ask a model to write a play. We divide the work the way a theatre does, and keep each part to its own job:
+
+- an **author** makes the people and the place (the sketch);
+- a **playwright**, working more like a composer than a novelist, decides what is hidden, who is set against whom, which matters are major and which minor, and when each is opened, returns and comes to a head (the play book);
+- **actors** decide everything their characters do and say;
+- a **world** keeps what is so, and nobody may write over it.
+
+The one rule that holds it together: the book says what situation people are thrown into, and never what anyone will do, say, choose, admit or feel. Bringing people into a room is the playwright's. What comes of it is theirs.
+
+What we are trying to find out:
+
+1. **Whether simulated people make choices worth watching.** Give a model actor wants, a memory, a past and a present pressure, and immerse it in a situation. Does it do something an audience would lean forward for, or only something plausible? This is the cognitive question, and the reason the project exists.
+2. **What has to be supplied from outside for those choices to add up to an evening.** Free actors in a consistent world produce coherent, quiet scenes. A performance needs an arc that covers the whole of it: nothing spent too soon, nothing left too late. We want to know how little structure achieves that, and where it must come from.
+3. **How to tell.** The standard is a successful professional production of its kind, and we are a long way from it. Two books from the same method differ more than two methods do, single readings mislead, and a reader tends to prefer whichever copy it read last. So we count first, compare blind and in pairs, and write the measure down before the test.
+
+### What a play needs
+
+This list is what the work so far has taught us to supply. Each item names where it comes from.
+
+- **People, not roles.** A person needs more than a job and two wants. They need something that made them, something they hold to (a thing they will not do, or will not give up), someone or something dear, and something unfinished. Without a stance there is nothing a situation can test. *The sketch: a short backstory for each lead.*
+- **Something that presses.** By the end of a first act something cannot be left as it is, there is more than one way it could fall, and each would cost someone. That covers a plot to be resolved and a person to be tested alike. We set an earlier wording, built on "the question of the play", against the first acts of Romeo and Juliet, Hamlet, Tartuffe, The Misanthrope, Rosencrantz and Guildenstern Are Dead, On the Waterfront, My Fair Lady, King Lear and Othello, and most of them failed it. *The play book: its premise and confrontations.*
+- **A way for the hidden to come out.** Our plays turn on something hidden. That only works if its coming out would cost someone dearly, it can travel without its keeper's leave, those it lies between have cause to meet, and something makes it matter now. This is our house means, not a definition of drama. *The play book: the premise.*
+- **Time, composed.** Several matters run at once, at different lengths. A major one opens in the first act and comes to a head in the last. Minor ones are shorter, may return, and may only colour the others. They do not all open together or come to a head together, and a first act leaves the play unspent: the meeting an audience most waits for has not come. *The play book: its threads, and the hours of each act.*
+- **Freedom.** No scene may depend on someone making one particular choice. People yield under pressure and that is not a fault; what matters is the pressure, the cost and the timing. *The actors, and the rule above.*
+- **Who knows what.** A character knows only what it has come by, and the way is said. The audience may know more than a character does, and often should. *The world's record.*
+- **A world that holds.** A canteen emptied stays empty. A secret told is no longer one. *The world.*
+- **A kind of play.** A comedy of manners and a period drama are judged differently and should be written differently. *The sketch: one sentence. Not yet read by the planner.*
+- **Lines worth hearing.** The least solved. A particular voice in the sketch helps more than anything we have done downstream.
+
+### How it is built
+
+```
+sketch  ──►  play book  ──►  act  ──►  scene  ──►  actors' turns  ──►  world  ──►  record
+(author)     (before the     (just before          (each chooses       (rules what      │
+              play opens)     it is played)          for itself)         happens)       │
+                  ▲              ▲                                                      │
+                  └──────────────┴──────────── what was really played ◄─────────────────┘
+```
+
+- **The sketch** is a short Python file in `src/plays/`: each person's description, backstory and drives, the opening situation, what stands between people as it opens, and the world they are in.
+- **The play book** is written once, before the play opens, in eight model calls: oppositions, six premises, one chosen, its confrontations, the threads and when the play ends, what comes from outside and what lies about, then one reading by a judge that did not write it and one redo of what that judge found. What a book is and how to write one are in a single file, `src/sim/book_method.md`; the code is a harness around it.
+- **Each act** is written just before it is played, from the book and from the lines as they were really played. Each scene is fitted again to the stage as it stands when it opens.
+- **Each actor** has drives whose pressure moves with events, memory, an emotional stance and a private pursuit, and chooses its own goals, acts and words.
+- **The world** rules what each deed and line does, from its own stated facts, and keeps the record: bodies, belongings, places, who has been told what.
+- **A person can sit in the Director's chair** and decide in the engine's place at any level.
+- **Every run writes a trace**, and the tools that score and compare plays read only that.
+
+Who decides what, level by level, is in [`docs/who-decides-what.md`](docs/who-decides-what.md).
+
 ### Back in development (November 2026)
 
 Version 3.0 of this README said I had probably reached the end of what the architecture could do. I was wrong about that, or at least early. After sixteen months away I came back, ran `lost`, handed the transcript to a writing instructor, and got a C. The characters were not the problem. The play kept contradicting itself: a man offered water he did not have, a boar was struck five times after it had run off, a shoulder was bandaged on a body the world said was unhurt.
@@ -13,7 +66,7 @@ cheers - Bruce
 A performance can now be planned from a play book. Before the play opens, a planner writes the whole play out from the sketch: who is set against whom, what is so behind the play and who knows it, the confrontations that follow, what comes from outside and when, and the things lying about that show a fact. Each act is then written just before it is played, from the book and from what was really played. The book never says what a character will do. It says what situation they are thrown into.
 
 - **The method is one file.** What a play book is and how it is written are in `src/sim/book_method.md`. The planner reads it as a play starts, and the code around it is only a harness. Change the file and the next play is written the new way.
-- **Seven calls.** Oppositions, six premises, one chosen, its confrontations, what comes from outside and what lies about, then one reading by a judge that did not write it and one redo of what that judge found, with its reasons.
+- **Eight calls.** Oppositions, six premises, one chosen, its confrontations, the threads, what comes from outside and what lies about, then one reading by a judge that did not write it and one redo of what that judge found, with its reasons. (Seven until the threads were added on 18 December.)
 - **What a hidden thing needs.** A premise has to give its secret four things: someone its coming out would cost, a way to travel that is not its keeper's choice, a reason for those it lies between to meet, and something that makes it matter now.
 
 How far to trust it. Books were compared blind, by Claude Opus on unlabelled copies, on three sketches (`ABetterLife`, `laTerre`, `dilemma`), with the measure written down before each test:
@@ -24,7 +77,17 @@ How far to trust it. Books were compared blind, by Claude Opus on unlabelled cop
 - Whole books from those premises were preferred in 11 of 18 pairs, with 5 against and 2 split. I had set 13 as the bar, so this is a lean and not a result.
 - One three-act performance has been played from a book. Its second act had the best scene so far and the play as a whole did not work: scenes repeated, and what was hidden never came out. A better book does not yet make a better performance.
 
-It is off unless asked for: `ATWAP_PLANNER=book` (see Running it). The play book is left here for now, and the next work is on how acts are written and played.
+It is the default; `ATWAP_PLANNER=house` plays with the older planner (see Running it).
+
+### Since version 5 (18 December 2026)
+
+Two first acts were read blind by five readers, four of them Claude Opus and one an outside model. All five preferred the same one, which I had not. Tracing why led to these changes. None of them has been played yet: they have been tried only on written books and act plans, one book per version, so read the counts as direction.
+
+- **Backstories.** `ABetterLife`, `bellona` and `laTerre` now give each lead what made them, what they hold to, who is dear and what is unfinished, drawn loosely from the works they are named for. Before, two rivals were the same sentence with the names swapped. The next book written drew its costs straight from the new lines ("breaks his claim to be an honest man who has not yet lied to her face").
+- **Drives follow the backstory.** They are still the engine's live record of what a person wants and how hard it presses. Their wording now comes from who the person is.
+- **Threads.** The book says which matters are major and minor and when each opens, returns and comes to a head, by act and by the clock, and how long the play runs. Without threads the act writer spent the play's main collision in the first act in five plans of nine. With them the main collision was held back in five plans of six. Once each act was also given its hours, what comes from outside fell in the act its thread belongs to; before that, a courier handed the lead the play's secret on the first morning.
+- **Still open.** Holding the collision back tends to take the lead off the stage with it. One sentence saying what kind of play it is and whose it is brought her back when the act writer was shown it, and that sentence is in the sketches but not yet read by the planner.
+- **Housekeeping.** The play book is the default planner. A drive is no longer tied to the body by matching words in its text. Some dead code is gone.
 
 ### Read one
 
@@ -44,7 +107,7 @@ So the next piece of work is a performance that continues. At the end of each pa
 
 ImprovAI is a stage for improvised plays performed by AI actors. Given a short scenario, it:
 
-- builds a cast of cognitively deep characters, each with drives, memory, emotional stance, goals and plans (my main research interest);
+- builds a cast of cognitively deep characters, each with a past, drives, memory, emotional stance, goals and plans (my main research interest);
 - lets each character choose how to act at the Act, Scene, Goal, Task and Action levels;
 - coordinates them through a Director into a narrative of acts and scenes;
 - lets a human take the Director's chair at any of those levels, for any character.
@@ -104,7 +167,7 @@ Three models share a play, set in `src/plays/config.py`:
 
 `ATWAP_LLM=vllm ./start-local.sh` plays the parts on a local model instead (an OpenAI-compatible server on port 5000), and with `ATWAP_PLAN_LLM=same ATWAP_LINE_LLM=none ATWAP_DIRECTOR_LLMS=vllm` as well that model does everything, so no keys are needed; the plays are much weaker that way.
 
-`ATWAP_PLANNER=book ./start-local.sh` has the whole play thought out as a play book before it opens (a minute or two), and each act written from the book and from what was really played; the book is shown in the Director's Chair and kept in `~/.local/share/alltheworldaplay/books/`. `ATWAP_BOOK=<path>` with it plays a saved book. `ATWAP_SEED=<seed>` repeats a performance's dice (the seed is in its trace), not the models' words.
+By default (`ATWAP_PLANNER=book`; `ATWAP_PLANNER=house` for the older planner) a play has the whole play thought out as a play book before it opens (a minute or two), and each act written from the book and from what was really played; the book is shown in the Director's Chair and kept in `~/.local/share/alltheworldaplay/books/`. `ATWAP_BOOK=<path>` with it plays a saved book. `ATWAP_SEED=<seed>` repeats a performance's dice (the seed is in its trace), not the models' words.
 
 You need:
 
@@ -141,7 +204,7 @@ Then open http://localhost:3000, click Plays, pick a play, Load, and Run. Planni
 
 ### Plays and worlds
 
-Plays are short Python files in `src/plays/`: the characters, their drives, an opening situation, and the world they are in. Worlds are in `src/plays/scenarios/` and give its places, how they lie, and the facts that hold there.
+Plays are short Python files in `src/plays/`: the characters, their backstories and drives, an opening situation, one sentence on what kind of play it is, and the world they are in. `src/plays/ABetterLife.py` is the fullest example; the fragment below is from `lost`, which has no backstory because its two people do not remember theirs. Worlds are in `src/plays/scenarios/` and give its places, how they lie, and the facts that hold there.
 
 ```
 S = NarrativeCharacter("Samantha", """Samantha, a healthy, dark-haired young woman in grey hiking pants and a blue pendleton shirt.
