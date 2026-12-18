@@ -144,7 +144,6 @@ class Character:
             recent_events="",
             ongoing_activities="",
             last_update=datetime.now(),  # Will be updated to simulation time when set_context is called
-            active_drives=[]
         )
 
         # World integration attributes
@@ -225,7 +224,6 @@ class Character:
             recent_events="",
             ongoing_activities="",
             last_update=self.context.simulation_time, 
-            active_drives=[]
         )
         if self.memory_consolidator:
             self.memory_consolidator.context = context
@@ -707,7 +705,6 @@ End your response with:
             self.look()
         """Initialize agent state"""
         # Initialize narrative with drives
-        self.narrative.active_drives = [d.text for d in self.drives]
 
 
     def set_drives(self, drive_texts: List[str]) -> None:
@@ -1632,7 +1629,6 @@ End response with:
                                  "goal_history":'\n'.join([f'{g.name} - {g.description}\n\t{g.completion_statement}' for g in self.goal_history]) if self.goal_history else 'None to report',
                                  "relationships": self.actor_models.format_relationships(include_transcript=False),
                                  "recent_memories": self.lived(16),
-                                 #"drive_memories": "\n".join([m.text for m in self.memory_retrieval.get_by_drive(self.structured_memory, self.drives, threshold=0.1, max_results=5)])
                                  }, prompt, tag='instantiate_narrative_goal', temp=0.3, stops=['</end>'], max_tokens=240)
         goals = []
         forms = hash_utils.findall_forms(response)

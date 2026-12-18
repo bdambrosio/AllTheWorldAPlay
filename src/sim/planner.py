@@ -13,7 +13,7 @@ form of a play book can change without the engine, or the view of it, changing.
 
 The planner of a play is named by its file (W.planner = 'house') or by ATWAP_PLANNER. 'house' is the
 director, the framework of an act and the playwright (sim/house_planner.py); 'book' writes a play book first
-(sim/book_planner.py).
+(sim/book_planner.py). With neither given, 'book'.
 """
 from __future__ import annotations
 
@@ -62,7 +62,7 @@ class Planner:
 
 
 def make(context):
-    name = getattr(context, 'planner', None) or os.environ.get('ATWAP_PLANNER') or 'house'
+    name = getattr(context, 'planner', None) or os.environ.get('ATWAP_PLANNER') or 'book'
     if isinstance(name, Planner):
         return name
     if name not in PLANNERS:

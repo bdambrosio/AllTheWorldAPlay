@@ -472,53 +472,6 @@ class Context():
         self.message_queue.put(message)
         await asyncio.sleep(1.0)  # Give simulation.py time to process and forward
 
-    def format_character_for_context_ask(self, character:NarrativeCharacter):
-        memory_text = character.lived(8).replace('\n', '\n\t\t')
-        goal_history = '\n\t\t'.join([f'{g.name} - {g.description}; {g.completion_statement}' for g in character.goal_history]) if character.goal_history else f'None to report'
-        return f'\n\n##Name: {character.name}' + \
-            f'\n\tDescription: {character.character}' + \
-            (f'\n\tBody, as the world has it (what was only said did not happen): {character.body.summary()}' if getattr(character, 'body', None) is not None else '') + \
-            (f'\n\tPlanned for this scene but NOT done: {", ".join(stage.pending_business(character))}' if stage.pending_business(character) else '') + \
-            f'\n\tDrives (most pressing first):\n'+drive_model.drive_lines(character) + \
-            f'\n\tNarrative: {character.narrative.get_summary('medium')}'+ \
-            f'\n\tGoal_history: {goal_history}' + \
-            f'\n\tMemories: {memory_text}' + \
-            f'\n\tEmotional_stance: {character.emotionalStance.to_definition()}\n#'
-
-
-    async def context_ask(self, system_prompt:str=None, prefix:str=None, suffix:str=None, addl_bindings:dict={}, max_tokens:int=100, log:bool=True, tag:str=''):
-        prompt = []
-        if system_prompt:
-            prompt.append(SystemMessage(content=system_prompt))
-        # (prefix was accepted and silently dropped: check_post_state_ambiguity's whole task
-        # framing lived there)
-        prompt.append(UserMessage(content=(prefix + '\n' if prefix else '') + """    
-
-#Central Narrative Focus
-{{$central_narrative}}
-##
-                     
-#Situation 
-{{$situation}}
-##
-
-#Actors
-{{$actors}}
-##
-
-"""))
-        if suffix:
-            prompt.append(UserMessage(content=suffix+'\n\nend your response with </end>'))
-        
-
-        bindings = {"central_narrative":self.central_narrative,
-                    "situation":self.current_state,
-                    "actors":'\n'.join([self.format_character_for_context_ask(a) for a in self.everyone()]),}
-        for key, value in addl_bindings.items():
-            bindings[key]=value
-        
-        response = self.llm.ask(bindings, prompt, tag=tag, max_tokens=max_tokens, stops=['</end>'], log=log)
-        return response
     
     def repair_json(self, response, error):
         """Repair JSON if it is invalid"""

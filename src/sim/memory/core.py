@@ -115,7 +115,7 @@ class StructuredMemory:
                 summary=entry.text,
                 start_time=entry.timestamp,
                 instances=[entry.memory_id],
-                drive=self._find_drives_in_memory(entry.text),
+                drive=None,
                 importance=entry.importance
             )
             new_abstraction.memory_id = self._next_id
@@ -153,9 +153,7 @@ class StructuredMemory:
             similarity = self._compute_similarity(entry.embedding, abstraction.embedding)
             
             # Check drive compatibility
-            entry_drives = self._find_drives_in_memory(entry.text)
-            drive_compatible = (not entry_drives and not abstraction.drive) or \
-                             (entry_drives and abstraction.drive in entry_drives)
+            drive_compatible = not abstraction.drive   # a memory carries no drive of its own; drive-based abstractions are made in consolidation
             
             if similarity >= self.abstraction_threshold and drive_compatible and similarity > best_similarity:
                 best_similarity = similarity
@@ -362,12 +360,6 @@ class StructuredMemory:
         results.sort(key=score_memory, reverse=True)
         return results[:limit] if limit else results
 
-    def _find_drives_in_memory(self, text: str) -> Optional[str]:
-        """Helper to find drives mentioned in memory text"""
-        # This would need access to the agent's drives
-        # For now, return None - will need to be connected to agent's drives
-        return None
-
 class MemoryRetrieval:
     """Handles semantic memory retrieval across concrete and abstract memories"""
     
@@ -452,16 +444,6 @@ class MemoryRetrieval:
         all_results.sort(key=lambda x: x[1], reverse=True)
         return [mem for mem, _ in all_results[:max_results]]
 
-    def get_by_drive(self, 
-                    memory: StructuredMemory, 
-                    drive: Drive, 
-                    threshold: float = 0.1,
-                    max_results: int = 6) -> List[Union[MemoryEntry, AbstractMemory]]:
-        """Get both concrete and abstract memories related to drive using embeddings"""
-        if drive.embedding is None:
-            drive.embedding = self.embedding_model.encode(drive.text)
-        return self._retrieve_mixed_by_embedding(memory, drive.embedding, threshold, max_results)
-    
     def get_concrete_by_drive(self, 
                              memory: StructuredMemory, 
                              drive: Drive, 
@@ -519,7 +501,6 @@ class NarrativeSummary:
     update_interval: timedelta = field(default_factory=lambda: timedelta(hours=0.5))
     
     # Supporting information
-    active_drives: List[Drive] = field(default_factory=list)  # Current motivating drives
     key_events: List[Dict] = field(default_factory=list)  # Important memories that shaped character
     
     def needs_update(self, current_time: datetime) -> bool:
