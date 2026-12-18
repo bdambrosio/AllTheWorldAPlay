@@ -60,7 +60,7 @@ W = context.Context([J, F],
     start_time='1860-07-15T17:00:00',
     scenario_module=rural,  # Pass the entire module
     server_name=server_name)
-# what kind of play this is, in a sentence. NOT YET READ by any prompt (2026-12-18): the planner and the reader are to be given it
+# what kind of play this is, in a sentence: told to the writer of the play book and of each act (sim/book_planner.py kind)
 W.kind_of_play = ("A period film drama with a romance inside it: slow, hard, the land counts for more than love. "
                   "It is Jean's and Francoise's, and it may end badly.")
 # how this play's pictures are made (sim/stage.py picture and portrait); the default is photographic

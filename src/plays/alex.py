@@ -52,7 +52,7 @@ Alex is in bed, having just woken up to the alarm. The automatic coffee maker ha
     server_name=server_name
 )
 
-# what kind of play this is, in a sentence. NOT YET READ by any prompt (2026-12-18): the planner and the reader are to be given it
+# what kind of play this is, in a sentence: told to the writer of the play book and of each act (sim/book_planner.py kind)
 W.kind_of_play = ("A short Hollywood comedy of one bad morning: everything small goes wrong on the way to an interview. "
                   "Warm, Alex's, and it ends at the interview door or just past it.")
 Alex.add_perceptual_input("Your alarm just went off. It's 6:45 AM.", mode='internal')

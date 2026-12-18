@@ -54,7 +54,7 @@ W = context.Context([S, J],
     start_time='2024-06-15T07:00:00',
     scenario_module=forest,  # Pass the forest scenario module
     server_name=server_name)
-# what kind of play this is, in a sentence. NOT YET READ by any prompt (2026-12-18): the planner and the reader are to be given it
+# what kind of play this is, in a sentence: told to the writer of the play book and of each act (sim/book_planner.py kind)
 W.kind_of_play = ("A short film, part mystery and part romance: light, curious, a little eerie. "
                   "The mystery matters less than whether these two come to trust each other.")
 W.strangers()   # neither knows the other's name until it is said

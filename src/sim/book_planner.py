@@ -83,6 +83,10 @@ class BookPlanner(Planner):
             trace.event('book_written', path=str(path), method=self.method.mark)
         return as_opening(self.book)
 
+    def kind(self):
+        """What kind of play this is, in the play file's own sentence (W.kind_of_play); a plain word where it gives none."""
+        return ' '.join(str(getattr(self.context, 'kind_of_play', None) or 'A play for the stage, in the manner its people and setting suggest.').split())
+
     def sketch(self):
         """What the book is written from: the setting, the people, what each has on its mind, the places and the
         facts of this world, what stands as it opens, the hour."""
@@ -95,7 +99,7 @@ class BookPlanner(Planner):
 
     async def ask(self, step, book=None, form=lambda d: '', **gaps):
         """One step of the book: the prompt of that name in the method. form(reply) says what is missing from it, '' for nothing; asked once more if so."""
-        prompt = (f"{self.method.tell('method')}\n\n{self._sketch}\n\n" + (f"<play_book_so_far>\n{_text(book)}\n</play_book_so_far>\n\n" if book else '')
+        prompt = (f"{self.method.tell('method', kind=self.kind())}\n\n{self._sketch}\n\n" + (f"<play_book_so_far>\n{_text(book)}\n</play_book_so_far>\n\n" if book else '')
                   + f"{self.method.tell(step, **gaps)}\n\nAnswer with one JSON object and nothing else.\n</end>")
         why = ''
         for attempt in range(2):
@@ -167,7 +171,7 @@ class BookPlanner(Planner):
                  for k, v in self.book.items() if k in ('in_a_sentence', 'question', 'oppositions', 'confrontations', 'threads', 'act_hours', 'runs_until')}
         again = ''
         for attempt in range(2):
-            prompt = self.method.tell('act', number=number, acts=W.screenplay.act_count, sketch=self._people(), book=_text(known), standing=standing.text(),
+            prompt = self.method.tell('act', kind=self.kind(), number=number, acts=W.screenplay.act_count, sketch=self._people(), book=_text(known), standing=standing.text(),
                                       purpose=self.method.tell(f'act_{standing.kind}'), rules='\n'.join(f'- {r}' for r in stage.SCENE_RULES_BY_CLOCK.split('\n')),
                                       jump=survival.REAL_JUMP_HOURS, places=stage.ground(W), body_rule=survival.PLAN_RULE if survival.config(W) else '', again=again) + '\n</end>'
             reply = await asyncio.to_thread(W.llm.ask, {}, [UserMessage(content=prompt)], tag='book.act', stops=['</end>'], max_tokens=6000)

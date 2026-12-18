@@ -62,7 +62,7 @@ W = context.Context([K, L],
 The sun hangs low in the hazy sky, casting an eerie light over the buildings and deserted streets.
 """, start_time='2024-10-12T18:00:00', scenario_module=apocalypse, server_name=server_name)
 
-# what kind of play this is, in a sentence. NOT YET READ by any prompt (2026-12-18): the planner and the reader are to be given it
+# what kind of play this is, in a sentence: told to the writer of the play book and of each act (sim/book_planner.py kind)
 W.kind_of_play = ("An art-house film from a literary novel: dreamlike, sensual, unexplained. "
                   "It is Kidd's, and the city never accounts for itself.")
 # they meet in the park, by its fountain

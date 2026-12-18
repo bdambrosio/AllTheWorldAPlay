@@ -30,7 +30,7 @@ This list is what the work so far has taught us to supply. Each item names where
 - **Freedom.** No scene may depend on someone making one particular choice. People yield under pressure and that is not a fault; what matters is the pressure, the cost and the timing. *The actors, and the rule above.*
 - **Who knows what.** A character knows only what it has come by, and the way is said. The audience may know more than a character does, and often should. *The world's record.*
 - **A world that holds.** A canteen emptied stays empty. A secret told is no longer one. *The world.*
-- **A kind of play.** A comedy of manners and a period drama are judged differently and should be written differently. *The sketch: one sentence. Not yet read by the planner.*
+- **A kind of play.** A comedy of manners and a period drama are judged differently and should be written differently. *The sketch: one sentence, told to the writer of the play book and of each act.*
 - **Lines worth hearing.** The least solved. A particular voice in the sketch helps more than anything we have done downstream.
 
 ### How it is built
@@ -86,7 +86,7 @@ Two first acts were read blind by five readers, four of them Claude Opus and one
 - **Backstories.** `ABetterLife`, `bellona` and `laTerre` now give each lead what made them, what they hold to, who is dear and what is unfinished, drawn loosely from the works they are named for. Before, two rivals were the same sentence with the names swapped. The next book written drew its costs straight from the new lines ("breaks his claim to be an honest man who has not yet lied to her face").
 - **Drives follow the backstory.** They are still the engine's live record of what a person wants and how hard it presses. Their wording now comes from who the person is.
 - **Threads.** The book says which matters are major and minor and when each opens, returns and comes to a head, by act and by the clock, and how long the play runs. Without threads the act writer spent the play's main collision in the first act in five plans of nine. With them the main collision was held back in five plans of six. Once each act was also given its hours, what comes from outside fell in the act its thread belongs to; before that, a courier handed the lead the play's secret on the first morning.
-- **Still open.** Holding the collision back tends to take the lead off the stage with it. One sentence saying what kind of play it is and whose it is brought her back when the act writer was shown it, and that sentence is in the sketches but not yet read by the planner.
+- **A kind of play.** Holding the collision back tends to take the lead off the stage with it. One sentence in the sketch saying what kind of play it is and whose it is brought her back when the act writer was shown it. It is now told to the writer of the book and of each act, in place of a fixed "Broadway play or short Hollywood comedy".
 - **Housekeeping.** The play book is the default planner. A drive is no longer tied to the body by matching words in its text. Some dead code is gone.
 
 ### Read one

@@ -27,7 +27,11 @@ A part that nobody reads is taken out.
 Sent first in every step of writing the book (not with an act).
 
 <!-- prompt: method -->
-You are writing the play book of an improvised play, made afresh from a sketch before each performance. Scenes are planned and parts are acted by others, later, from what was really played. The aim is a performance as good as a successful Broadway play or short Hollywood comedy.
+You are writing the play book of an improvised play, made afresh from a sketch before each performance. Scenes are planned and parts are acted by others, later, from what was really played. The aim is a performance as good as a successful professional production of its kind.
+
+## The kind of play
+<<kind>>
+This is the play file's, and holds for every part of the book and every act: the tone, whose play it is, and how such a play may end.
 
 ## The one rule
 Write what is so, what happens to people, and what situation they are thrown into. Never write what a person of the play will do, say, choose, admit or feel on stage. Bringing people into the same room is yours; what comes of it is theirs.
@@ -150,7 +154,11 @@ Rewrite the parts at fault (<<ids>>) so that each fault is gone at its source, a
 Written in one call just before it is played, from the book and from what was really played. This prompt stands alone: the method above is not sent with it.
 
 <!-- prompt: act -->
-You are writing act <<number>> of <<acts>> of an improvised play, just before it is played. Planners of scenes fit each of your scenes to the stage as it opens, and actors play it. The aim is a performance as good as a successful Broadway play or short Hollywood comedy.
+You are writing act <<number>> of <<acts>> of an improvised play, just before it is played. Planners of scenes fit each of your scenes to the stage as it opens, and actors play it. The aim is a performance as good as a successful professional production of its kind.
+
+## The kind of play
+<<kind>>
+The one whose play it is is before the audience in most of every act.
 
 ## The one rule
 Write what situation these people are thrown into. Never write what a person of the play will do, say, choose, admit or feel on stage. Bringing people into the same room is yours; what comes of it is theirs.
