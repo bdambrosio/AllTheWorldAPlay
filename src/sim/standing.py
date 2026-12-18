@@ -5,7 +5,8 @@ called. Each part is a field, so that a planner may use what it needs; text() is
 
 (The next act used to be written from the act's scene wrap-ups alone: the last four physical results of each
 scene, the last four scenes of an act, and the same words given twice. The house planner still reads that,
-as `left` and Screenplay.so_far.)
+as `left` and Screenplay.so_far. Then it was written from each scene's outcomes, five or so to a scene: a lie
+told in one scene and shown up in the next was in neither list, and no act took it up, 2026-12-17.)
 """
 from __future__ import annotations
 
@@ -23,8 +24,6 @@ class Standing:
     clock: str          # the same in the world's words
     played: list        # [{'number', 'title', 'scenes': [a scene as it was played (ActRecord.scenes)]}]
     met: dict           # {(name, name): 'Act 1, scene 2'}: where two people were last in a scene together
-    known: dict         # {name: what that person has come to, of what is so}
-    fallen: list        # [{'matter', 'how'}]: what has come out or been settled
     stands: str         # what is so in the world, with who knows it
     promised: str       # what has been promised and not yet done
     things: str         # where things are, and what the written ones say
@@ -38,14 +37,12 @@ class Standing:
         def scene(s):
             return (f"Scene {s['number']}, '{s['title']}', {s['from']:%A %H:%M} to {s['to']:%H:%M}, at {s['place']}, with {', '.join(s['who'])}."
                     + (f"\n  To settle: {s['matter']}" if s['matter'] else '')
-                    + ''.join(f'\n  - {c}' for c in s['came_to']) + ''.join(f'\n  - {gone}' for gone in s['left']))
+                    + ''.join(f'\n  {line}' for line in s['lines']) + ''.join(f'\n  - {gone}' for gone in s['left']))
         acts = '\n\n'.join(f"Act {a['number']}, '{a['title']}'\n" + '\n'.join(scene(s) for s in a['scenes']) for a in self.played)
         parts = [('It is now', self.clock),
-                 ('What has been played, and what each scene came to', acts or 'Nothing yet: this is the first act.'),
+                 ('What has been played, as it was seen and heard', acts or 'Nothing yet: this is the first act.'),
                  ('Who has been in a scene with whom, and where last', '\n'.join(f"- {a} and {b}: {at}" for (a, b), at in self.met.items())),
-                 ('What each has come to know of what lies behind the play', '\n'.join(f'- {n}: {k}' for n, k in self.known.items())),
-                 ('What has come out or been settled', '\n'.join(f"- {f['matter']}: {f['how']}" for f in self.fallen)),
-                 ('What is so in this world, whoever knows it', self.stands),
+                 ('What is so in this world, and who was told it when it came to be so (who has learnt it since is in what was played)', self.stands),
                  ('Promised, and not yet done', self.promised),
                  ('Where things are', self.things),
                  ('Where each person is', '\n'.join(f'- {n}: {p}' for n, p in self.where.items())),
@@ -65,8 +62,7 @@ def gather(context, left=''):
                 met[pair] = f"Act {a['number']}, scene {s['number']}"
     cast = context.everyone()
     return Standing(number=sp.act.number, kind=sp.act.kind, now=context.simulation_time, clock=stage.clock(context, date=True),
-                    played=played, met=met, known=dict(sp.known),
-                    fallen=[{'matter': sp.matter(f), 'how': f['fallen']} for f in sp.facts if f.get('fallen')],
+                    played=played, met=met,
                     stands=survival.stands_note(context), promised=record.promised_note(context),
                     things='\n'.join(n for n in (survival.things_note(context, people=cast), survival.writings_note(context, people=cast)) if n),
                     where={c.name: stage.where(context, stage.here(c)).removeprefix('at ') for c in cast},

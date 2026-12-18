@@ -37,7 +37,7 @@ class ActRecord:
     plan: Optional[dict] = None        # the integrated act that is performed
     summary: str = ''                  # what happened: scene wrap-ups and assessed outcomes
     post_state: str = ''               # what the next act starts from
-    scenes: list = field(default_factory=list)   # each scene as it was played (Context.run_scene): {'title', 'place', 'from', 'to', 'who', 'matter', 'came_to', 'left'}
+    scenes: list = field(default_factory=list)   # each scene as it was played (Context.run_scene): {'title', 'place', 'from', 'to', 'who', 'matter', 'lines', 'left'}
 
     @property
     def title(self):

@@ -145,6 +145,9 @@ class BookPlanner(Planner):
             if part.get('id') == 'Q' and part.get('question'):
                 book['question'] = part['question']
                 changed.append('Q')
+            if part.get('id') == 'S' and part.get('in_a_sentence'):   # the play told in a sentence falls with the facts it tells
+                book['in_a_sentence'] = part['in_a_sentence']
+                changed.append('S')
             for kind in KINDS:
                 for i, old in enumerate(book.get(kind, [])):
                     if old.get('id') == part.get('id') and all(part.get(k) not in (None, '') for k in NEEDS[kind]):

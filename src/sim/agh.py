@@ -1335,7 +1335,9 @@ Here are this character's goals:
             self.lastActResult = consequences or 'You look, and see nothing new.'
             self.show += act_arg + '.\n ' + consequences
             if consequences.strip():   # a look that finds nothing is not a line: four of them in two acts drained the dread they were meant to build
-                self.context.to_page(self.name, stage.unnamed(self.name, stage.stage_line(self.name, '', consequences)), transcript=False)
+                with self.context.committing('deed', self):
+                    self.context.to_page(self.name, stage.unnamed(self.name, stage.stage_line(self.name, '', consequences)), transcript=False)
+                    self.context._enter('event', ' '.join(consequences.split()), self, [self])   # what it found is its own: not among the scene's events, which all are told of
             else:
                 trace.event('look_empty', character=self.name)
             await asyncio.sleep(0)

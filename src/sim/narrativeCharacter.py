@@ -165,7 +165,7 @@ What drives you, most pressing first:
 Where you are:
 {place}
 
-Who is here with you:
+The others this concerns, wherever each of them is now:
 {others}
 
 What you have lived through here, as you saw and heard it:

@@ -8,6 +8,24 @@ So this is an overhaul, in progress. It is now on `main`, and it is not finished
 
 cheers - Bruce
 
+### Version 5: a play book (December 2026)
+
+A performance can now be planned from a play book. Before the play opens, a planner writes the whole play out from the sketch: who is set against whom, what is so behind the play and who knows it, the confrontations that follow, what comes from outside and when, and the things lying about that show a fact. Each act is then written just before it is played, from the book and from what was really played. The book never says what a character will do. It says what situation they are thrown into.
+
+- **The method is one file.** What a play book is and how it is written are in `src/sim/book_method.md`. The planner reads it as a play starts, and the code around it is only a harness. Change the file and the next play is written the new way.
+- **Seven calls.** Oppositions, six premises, one chosen, its confrontations, what comes from outside and what lies about, then one reading by a judge that did not write it and one redo of what that judge found, with its reasons.
+- **What a hidden thing needs.** A premise has to give its secret four things: someone its coming out would cost, a way to travel that is not its keeper's choice, a reason for those it lies between to meet, and something that makes it matter now.
+
+How far to trust it. Books were compared blind, by Claude Opus on unlabelled copies, on three sketches (`ABetterLife`, `laTerre`, `dilemma`), with the measure written down before each test:
+
+- Two books from the same method and sketch differ a great deal, and one comparison shows nothing. An earlier change that looked like a clear gain on one play was worth nothing over eighteen books.
+- The judge and its redo leave a book better: 14 of 18, with 2 worse.
+- Premises written to the four needs were preferred to the old ones in 16 of 18 pairs.
+- Whole books from those premises were preferred in 11 of 18 pairs, with 5 against and 2 split. I had set 13 as the bar, so this is a lean and not a result.
+- One three-act performance has been played from a book. Its second act had the best scene so far and the play as a whole did not work: scenes repeated, and what was hidden never came out. A better book does not yet make a better performance.
+
+It is off unless asked for: `ATWAP_PLANNER=book` (see Running it). The play book is left here for now, and the next work is on how acts are written and played.
+
 ### Read one
 
 A performance can now be made into a small book: the text as it was played, an act a part and a scene a chapter, with the pictures shown during the performance. Nothing in it is rewritten.

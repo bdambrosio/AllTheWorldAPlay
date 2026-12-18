@@ -1712,6 +1712,7 @@ On #unknown: a character knows what it has lived (see what has happened lately) 
         # the heading names the place the scene is actually played ('same' said nothing)
         scene_start = scene["time"] = self.simulation_time   # as established: where the last scene left the clock, or moved on
         hours_between = self._hours_moved
+        record_start = len(self.record_entries)
         # the scene being set is one event: who is brought where, and (below) the line that says so
         with self.committing('set') as setting:
             arrival = stage.set_scene(self, scene, characters_in_scene, opens_act)
@@ -1977,7 +1978,7 @@ On #unknown: a character knows what it has lived (see what has happened lately) 
             self.screenplay.act.scenes.append({
                 'number': scene.get('scene_number'), 'title': scene.get('scene_title', ''), 'place': scene.get('place', ''),
                 'from': scene_start, 'to': self.simulation_time, 'who': [c.name for c in characters_in_scene],
-                'matter': scene.get('post_narrative', ''), 'came_to': [o['outcome'] for o in outcomes or [] if o.get('test') is True],
+                'matter': scene.get('post_narrative', ''), 'lines': self.played_lines(record_start, characters_in_scene),
                 'left': [f"{e['who']} left" + (f" with {', '.join(e['with'])}" if e.get('with') else '') + (f" for {e['to']}" if e.get('to') else '')
                          + (', and came back' if e.get('returned') else '') for e in self.scene_exits]})
         self.record_threads(characters_in_scene)   # what this scene planted, for the acts to come
@@ -2353,7 +2354,7 @@ End your response with: </end>"""
                 await self.run_narrative_act(act, number)
                 post_state = await self.close_act(act)
                 if self.standing_question and not closing:   # what of it they have now come to, for the next act's planners
-                    director.read(self, post_state, [c.name for c in players])
+                    director.read(self, '\n\n'.join(f"{s['title']}, at {s['place']}:\n" + '\n'.join(s['lines']) for s in record.scenes), [c.name for c in players])
                     self.send_plan()
                 if number == int(os.environ.get('ATWAP_PAUSE_AFTER_ACT') or 0):   # to read an act before paying for the next; Run goes on
                     self.run = self.step = False
@@ -2486,7 +2487,9 @@ End your response with </end>
             self.screenplay.act.summary, self.screenplay.act.post_state = summary.strip(), post_state
             self.send_plan()
         for character in cast(List[NarrativeCharacter], self.actors):
-            character.reason_over(post_state)
+            lived = self.witnessed(character, since=self.screenplay.act.scenes[0]['from']) if self.screenplay.act and self.screenplay.act.scenes else []
+            if lived:   # what it was there for, not the whole act: each used to think over what the others had done alone
+                character.reason_over('\n'.join(lived))
         return post_state
 
 
@@ -3031,6 +3034,12 @@ End your response with </end>
     def entry_line(e):
         at = e['time'].strftime('%H:%M') if hasattr(e['time'], 'strftime') else ''
         return f"{at} {e['doer']}: '{e['text']}'" if e['kind'] == 'speech' else f"{at} {e['text']}"
+
+    def played_lines(self, start, cast):
+        """The record from index `start` on, a line each, for whoever plans or judges the play: what not all of `cast` saw says who did."""
+        everyone = {c.name for c in cast}
+        return [self.entry_line(e) + ('' if everyone <= set(e['witnesses']) else f" (only {', '.join(sorted(e['witnesses'])) or 'the audience'} saw or heard this)")
+                for e in self.record_entries[start:] if e['text']]
 
     def recent_events_text(self, n=6):
         return '\n'.join(list(self.recent_events)[-n:]) or 'Nothing yet.'
