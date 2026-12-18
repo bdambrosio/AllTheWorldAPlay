@@ -15,6 +15,7 @@ This file is the specification of a play book and the guidance for filling one i
 | oppositions O | who is set against whom, from the sketch alone | the writer of each act |
 | facts F | what is so before it opens | the world, and each person who knows it; the writer of each act, from the record of what was played |
 | confrontations C | the oppositions made definite tonight | the writer of each act: all of it. The planner of a scene: the matter and what giving way would cost |
+| threads H, when each act begins and when the play ends | which matters are followed, how much each weighs, and when each is opened, returns and comes to a head | the writer of each act |
 | events W | what comes from outside, and when | the world, which makes them happen; the writer of each act, from the record |
 | things T | objects that show a fact | the world, which places them; the writer of each act, from the record |
 | `rests_on` | which parts fall if this one changes | the check and the redo only |
@@ -37,7 +38,7 @@ Write what is so, what happens to people, and what situation they are thrown int
 - Nothing that contradicts the sketch or the facts of its world.
 
 ## What a hidden thing needs
-A play turns on something hidden coming out, or being kept at a price. It can do neither unless all four are so as the play opens:
+The main matter of a play turns on something hidden coming out, or being kept at a price. Other matters run beside it and need not. The hidden thing can do neither unless all four are so as the play opens:
 - **It would cost.** Its coming out would cost someone on stage what the sketch says they most want, before a person whose regard or decision they need.
 - **It can travel without its keeper's leave.** Besides those who keep it, something carries it: a thing that states it, someone who knows a part and has cause to speak, or something already set going that will arrive unless stopped. A carrier presses the keeper to act. It never tells the secret in the keeper's place.
 - **Those it lies between have cause to meet.** Each has a reason of their own, already so, to be where the other is before the play ends: an appointment, a debt, work, a habit, a shared roof.
@@ -48,12 +49,20 @@ Nobody knows a thing without having come by it, and the way is said. Someone dec
 ## The parts
 Every part has an id and lists in `rests_on` the ids of all parts that would have to change for it to stop being true ("sketch" for the sketch).
 - **Oppositions** O1..: the people the sketch sets most strongly against each other, or most strongly needing and unable to trust each other, across the whole cast and all sides of the story. From the sketch alone.
-- **Premise**: the play told in a sentence, its `question`, open, and facts F1..F7. It comes out of who these people are: their own failings, secrets, vanities and hungers, not the rules of an institution. It should draw the separate sides of the story into one. The test is whether someone told it in a sentence would want to see the play.
-  A fact is one definite thing that is so, said so exactly that two people who know it would say the same: what was done, by whom, what the paper says, what the fault is. What the play turns on cannot be put right by anyone in an hour's work. `known_to` is everyone who knows all of it as the play opens, and each of them is told it as written: what somebody does not know is never written as a fact, and where one person knows only a part, that part is a fact of its own.
+- **Premise**: the play told in a sentence, its `question`, open, and facts F1..F7. It comes out of who these people are: their own failings, secrets, vanities and hungers, not the rules of an institution. The separate sides of the story bear on one another, but they are not one matter and do not fall due at one hour: one is the main matter, and others run beside it at their own pace. The test is whether someone told it in a sentence would want to see the play.
+  A fact is one definite thing that is so, said so exactly that two people who know it would say the same: what was done, by whom, what the paper says, what the fault is. What the play turns on cannot be put right by anyone in an hour's work. An hour in a fact fixes when something falls due: what the main matter turns on does not fall due as the play starts, but leaves time before it for the matter to be opened and to grow. `known_to` is everyone who knows all of it as the play opens, and each of them is told it as written: what somebody does not know is never written as a fact, and where one person knows only a part, that part is a fact of its own.
   Before a fact is written it is set against what the sketch tells each person it touches: what that person knows, thinks and wants as the play opens. A fact about a time before the sketch's opening leaves the opening as the sketch has it.
   `turns_on` says how the premise meets the four needs, by the ids of its own facts: what is hidden; whom its coming out would cost, before whom, and what; what carries it; why those it lies between will meet; what makes it matter now. A need that no fact meets is a fact still to be written.
 - **Confrontations** C1..C5: the strongest oppositions, made definite by the premise. The matter between them; what each wants as the play opens, going only by what that person then knows, and of whom: something that can be given or refused face to face. Whoever does not know that the other exists wants nothing of that person yet. Then what it would cost each to give way; what one knows that the other does not; which other confrontations it bears on.
-- **Events** W1..W4, at most four. One plain sentence each, something that reaches people and that they can take in at once. It comes from outside the stage: nobody in the cast does it, sends it or notices it. No procedures, conditions or rules.
+- **Threads** H1..H5: the matters the play follows, each one or more confrontations seen as one line that someone watching could follow and name. One is major, or two; the others are minor.
+  A major thread opens in the first act and comes to a head in the last, or late in the one before it.
+  A minor thread is shorter: it opens and comes to a head within an act or two, in any part of the play. It may return: come up again later, each time because something has changed since. A minor thread may also only recur, colouring the others, with no head of its own. At least one minor thread comes to a head before the last act.
+  They do not all open together, and they do not all come to a head together.
+  `opens` is when the matter is first put before someone it lies between. `head` is by when those it lies between are in one place over it and it cannot be left as it is. Each is an act, and early or late in it. What makes a head come at its time is something that is so, named by id: a fact with an hour, or something from outside. It is never somebody's decision.
+  A thread says when, never which way. It does not say what anyone does, learns or decides, or what an act brings about.
+  `waits_on` names a thread that must have opened, or come to a head, first, and why.
+  How long the play runs comes out of the threads: it ends at the hour by which the last head has come, and no later. The acts divide those hours between them, and `act_hours` says when each begins: that is what 'act 2, early' means by the clock.
+- **Events** W1..W4, at most four. Each belongs to a thread and falls inside its span by the clock: not before the act in which its thread opens has begun, and where it shows or carries what a thread turns on, not before that thread's own act. Where a thread's head is still to be made so, an event makes it so, in the act of that head. One plain sentence each, something that reaches people and that they can take in at once. It comes from outside the stage: nobody in the cast does it, sends it or notices it. No procedures, conditions or rules.
 - **Things** T1..T2, at most two, or none: an object already there as the play opens that shows somebody a fact when they come upon it.
 Write short. A part must be understood at one reading.
 
@@ -85,7 +94,7 @@ Write six premises for tonight, six different plays and not one told six ways.
 <premises>
 <<premises>>
 </premises>
-Choose the one an audience would most want to see, told in a sentence. First set aside any in which what is hidden would cost little, is carried by nobody but its keepers, leaves one of those it lies between with no cause to come, or goes against what the sketch tells someone. Of those left: where the matter hurts or delights because of who these people are, the strongest oppositions are forced to face each other, and it can still turn in a third act.
+Choose the one an audience would most want to see, told in a sentence. First set aside any in which what is hidden would cost little, is carried by nobody but its keepers, leaves one of those it lies between with no cause to come, or goes against what the sketch tells someone. Of those left: where the matter hurts or delights because of who these people are, the strongest oppositions must come to face each other, there is a lesser matter that can be settled on the way, and the main one can still turn in the last act.
 {"first":1,"why":""}
 <!-- end -->
 
@@ -95,7 +104,14 @@ Write the confrontations.
 {"confrontations":[{"id":"C1","who":[],"matter":"","wants":{"name":"what, of whom, by what this one knows"},"cost_of_giving_way":{"name":""},"hidden":"who knows what the other does not","bears_on":["C2: how"],"rests_on":["ids, or sketch"]}]}
 <!-- end -->
 
-### 5. What comes from outside, and what lies about
+### 5. Threads
+<!-- prompt: threads -->
+Write the threads, and say when the play ends. It has <<acts>> acts and opens on <<opens>>. An act is three to five scenes of ten to thirty minutes each; between scenes hours may pass, even a night.
+{"runs_until":"YYYY-MM-DDTHH:MM:SS","act_hours":[{"act":1,"from":"YYYY-MM-DDTHH:MM:SS"}],"threads":[{"id":"H1","weight":"major | minor","line":"the matter, as someone watching would name it","confrontations":["C.."],"opens":{"act":1,"when":"early | late"},"returns":[{"act":2,"when":"early | late"}],"head":{"act":3,"when":"early | late","made_so_by":"F.. or W.., or 'to be written' if what comes from outside must supply it"},"waits_on":["H2: why"],"rests_on":["ids, or sketch"]}]}
+`returns` is empty for a thread that does not come back; `head` is left out for a minor thread that only recurs.
+<!-- end -->
+
+### 6. What comes from outside, and what lies about
 <!-- prompt: outside -->
 Write what comes from outside, and what lies about as the play opens.<<dangers>>
 {"events":[{"id":"W1","at":"YYYY-MM-DDTHH:MM:SS","happens":"one plain sentence","to":["every one of the cast it reaches"],"rests_on":["ids, or sketch"]}],"things":[{"id":"T1","thing":"two to five words","place":"a listed place, or leave out","holder":"the one of the cast who has it, or leave out","says":"what is written on it, if anything","shows":"F..","rests_on":["ids, or sketch"]}]<<style>>}
@@ -111,7 +127,7 @@ Where the world has dangers of its own, these two fill the gaps `dangers` and `s
 ,"style":""
 <!-- end -->
 
-### 6. The check
+### 7. The check
 One reading of the whole.
 
 <!-- prompt: check -->
@@ -119,13 +135,13 @@ You did not write this play book. Judge it, on the grounds for rejection only. C
 {"faults":[{"ground":"inconsistent | no freedom","parts":["ids"],"scene_stopped":"","why":"","at_fault":"one id"}]}
 <!-- end -->
 
-### 7. The redo
+### 8. The redo
 Once, and only if the check found something. What is left after it is played.
 
 <!-- prompt: redo -->
 These faults were found:
 <<faults>>
-Rewrite the parts at fault (<<ids>>) so that each fault is gone at its source, and any other part that can no longer stand because of your change, the sentence that tells the play and the question among them. Give each rewritten part whole, in the same form, with the same id, and no longer than it was; leave out the parts that stand. The sentence, if it must change, is {"id":"S","in_a_sentence":""}; the question, {"id":"Q","question":""}.
+Rewrite the parts at fault (<<ids>>) so that each fault is gone at its source, and any other part that can no longer stand because of your change, the sentence that tells the play and the question among them. Give each rewritten part whole, in the same form, with the same id, and no longer than it was; leave out the parts that stand. An event or a thread that is rewritten keeps to the acts' hours: an event stays inside its thread's span. The sentence, if it must change, is {"id":"S","in_a_sentence":""}; the question, {"id":"Q","question":""}.
 {"parts":[]}
 <!-- end -->
 
@@ -154,8 +170,10 @@ This is the record of what was played. Where the book supposed otherwise, the re
 ## This act
 <<purpose>>
 - Three to five scenes, each a situation that brings these people together now, for a reason of their own lives that anyone watching would believe.
-- In at least one scene two confrontations are in the same room, and somebody there has something to hide from somebody else there.
-- The strongest oppositions meet face to face in the course of the play, and not all at the end. Look at who has not yet been in a scene with whom.
+- The threads say which matters are before the audience in this act. Put those that open, return or come to a head in it, and look at who has not yet been in a scene with whom.
+- A thread whose head is in a later act is kept short of it here: those it lies between may meet over something smaller, or not at all.
+- Where what was played has already brought a thread to its head, it is past: go on from it.
+- This act's scenes fall in its own hours as the book gives them, or as near as what was played allows; the last scene of the last act is at or before the hour the play ends.
 - People who meet again do so over something changed since they last met.
 - Each scene comes because of something: what was done, said, hidden or promised in what was played, or what comes from outside, gives these people reason to be here now. What was played and has not yet had its consequence is taken up before anything new is brought in.
 - Nobody knows what neither the play book, the world nor what was played has given them a way to know.
@@ -204,7 +222,7 @@ Answer with the JSON object and nothing else.
 The gap `purpose` is one of these, by where the act stands in the play.
 
 <!-- prompt: act_opening -->
-The first act. We meet these people in the middle of what they do and want, at the hour it begins to go wrong. The question of the play is put to nobody yet, but by the end of the act something is open between them that was not.
+The first act. We meet these people in the middle of what they do and want, as something comes to press on them that cannot be left as it is. Its scenes let an audience see what each wants of the others, what is now unsettled, and what it could cost whichever way it falls.
 <!-- end -->
 
 <!-- prompt: act_middle -->

@@ -34,8 +34,8 @@ from utils.Messages import UserMessage
 
 BOOKS = Path.home() / '.local' / 'share' / 'alltheworldaplay' / 'books'
 ACTS = 3
-KINDS = ('oppositions', 'facts', 'confrontations', 'events', 'things')
-NEEDS = {'oppositions': ('who', 'why'), 'facts': ('fact', 'known_to'), 'confrontations': ('who', 'matter'),
+KINDS = ('oppositions', 'facts', 'confrontations', 'threads', 'events', 'things')
+NEEDS = {'oppositions': ('who', 'why'), 'facts': ('fact', 'known_to'), 'confrontations': ('who', 'matter'), 'threads': ('weight', 'line', 'opens'),
          'events': ('at', 'happens', 'to'), 'things': ('thing',)}
 
 METHOD = Path(__file__).with_name('book_method.md')
@@ -120,6 +120,10 @@ class BookPlanner(Planner):
         trace.event('book_chosen', why=choice.get('why', ''), premises=premises, chosen=chosen.get('n'))
         book = {'in_a_sentence': chosen.get('in_a_sentence', ''), 'question': chosen['question'], 'oppositions': oppositions, 'facts': chosen['facts']}
         book['confrontations'] = (await self.ask('confront', book, form=listed('confrontations')))['confrontations']
+        threads = await self.ask('threads', book, acts=ACTS, opens=f'{self.context.simulation_time:%A %d %B %Y at %H:%M}',
+                                 form=lambda d: missing(d, ('threads',)) or ('' if d.get('runs_until') else "no 'runs_until'")
+                                 or ('' if isinstance(d.get('act_hours'), list) and len(d['act_hours']) == ACTS else f"'act_hours' does not give the {ACTS} acts"))
+        book.update(threads=threads['threads'], act_hours=threads['act_hours'], runs_until=str(threads['runs_until']))   # when each matter is opened and comes to a head, and when the play ends: the book's, not the play file's
         dangers = bool(survival.dangers(self.context))
         outside = await self.ask('outside', book, form=lambda d: missing(d, ('events', 'things'), may_be_empty=True),
                                  dangers=self.method.tell('outside_dangers', styles='; '.join(survival.STYLES)) if dangers else '',
@@ -160,7 +164,7 @@ class BookPlanner(Planner):
         W, self.fault = self.context, ''
         # its facts, events and things are in the world now, and are told once, from the record (Standing)
         known = {k: [{a: b for a, b in part.items() if a != 'rests_on'} for part in v] if isinstance(v, list) else v
-                 for k, v in self.book.items() if k in ('in_a_sentence', 'question', 'oppositions', 'confrontations')}
+                 for k, v in self.book.items() if k in ('in_a_sentence', 'question', 'oppositions', 'confrontations', 'threads', 'act_hours', 'runs_until')}
         again = ''
         for attempt in range(2):
             prompt = self.method.tell('act', number=number, acts=W.screenplay.act_count, sketch=self._people(), book=_text(known), standing=standing.text(),
