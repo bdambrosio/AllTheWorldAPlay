@@ -52,6 +52,9 @@ Alex is in bed, having just woken up to the alarm. The automatic coffee maker ha
     server_name=server_name
 )
 
+# what kind of play this is, in a sentence. NOT YET READ by any prompt (2026-12-18): the planner and the reader are to be given it
+W.kind_of_play = ("A short Hollywood comedy of one bad morning: everything small goes wrong on the way to an interview. "
+                  "Warm, Alex's, and it ends at the interview door or just past it.")
 Alex.add_perceptual_input("Your alarm just went off. It's 6:45 AM.", mode='internal')
 Alex.add_perceptual_input("Your job interview is at 10:00 AM downtown, at the Office. It's about 30 minutes away by car.", mode='internal')
 Alex.add_perceptual_input("You're still in bed, feeling groggy. You can smell coffee brewing - your automatic coffee maker started on schedule.", mode='internal')
