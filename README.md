@@ -43,13 +43,34 @@ sketch  ──►  play book  ──►  act  ──►  scene  ──►  actor
                   └──────────────┴──────────── what was really played ◄─────────────────┘
 ```
 
-- **The sketch** is a short Python file in `src/plays/`: each person's description, backstory and drives, the opening situation, what stands between people as it opens, and the world they are in.
-- **The play book** is written once, before the play opens, in eight model calls: oppositions, six premises, one chosen, its confrontations, the threads and when the play ends, what comes from outside and what lies about, then one reading by a judge that did not write it and one redo of what that judge found. What a book is and how to write one are in a single file, `src/sim/book_method.md`; the code is a harness around it.
-- **Each act** is written just before it is played, from the book and from the lines as they were really played. Each scene is fitted again to the stage as it stands when it opens.
-- **Each actor** has drives whose pressure moves with events, memory, an emotional stance and a private pursuit, and chooses its own goals, acts and words.
-- **The world** rules what each deed and line does, from its own stated facts, and keeps the record: bodies, belongings, places, who has been told what.
-- **A person can sit in the Director's chair** and decide in the engine's place at any level.
-- **Every run writes a trace**, and the tools that score and compare plays read only that.
+**Before the play opens**
+
+- **The sketch** is a short Python file in `src/plays/`. It holds each person's description, backstory, voice and drives; what stands between people as the play opens; where everyone is; one sentence on what kind of play this is and whose; and the world they are in. It holds nothing of tonight's plot.
+- **The play book** is written once, in eight model calls, from the sketch alone:
+  1. the oppositions among the cast;
+  2. six premises, each with the facts behind it and who knows each fact;
+  3. one premise chosen;
+  4. its confrontations: the matter between two people, what each wants of the other, and what giving way would cost;
+  5. the threads: which matters are major and minor, the act in which each opens, returns and comes to a head, the hours each act covers, and when the play ends;
+  6. what comes from outside and at what hour, and the things lying about that show a fact;
+  7. one reading by a judge that did not write it;
+  8. one redo of what that judge found, with its reasons.
+
+  What a book is and how to write one are in a single file, `src/sim/book_method.md`. The planner (`src/sim/book_planner.py`) is a harness around it: it holds the order of the steps and the form the engine needs, and nothing about plays.
+
+**As it is played**
+
+- **Each act** is written just before it is played. Its writer is given the kind of play, the people, the book's confrontations and threads, and the record of what was really played, with the lines as spoken. It writes three to five situations: who is thrown together, where, when and over what. It may not build a scene on how an earlier one fell.
+- **Each scene** is fitted again to the stage as it stands when it opens: where people are, what hour it is, what their bodies need.
+- **Each actor** has a past, drives whose pressure rises and eases with events, memory, an emotional stance and a private pursuit. It chooses its own goals, acts and words. Three models share the work: one decides what a turn is to do, one says most of the lines, one does the rest of each part.
+- **The world** rules what each deed and line does, from its own stated facts, before anyone sees it. It keeps the one record of what is so: bodies, belongings, places, what has been said and who heard it. A character knows only what that record gives it a way to know.
+- **What was played goes back in.** The next act is written from the record, so a secret that has come out is no longer one, and a thread that came to its head early is past.
+
+**Around it**
+
+- **A person can sit in the Director's chair** and decide in the engine's place at any level, for any character.
+- **Every run writes a trace** of each call, line, ruling and change. The tools that score, compare and print plays read only that.
+- **Readers.** A performed act is rendered without its plan and read blind, in pairs and in both orders, against a written statement of what a first act is for.
 
 Who decides what, level by level, is in [`docs/who-decides-what.md`](docs/who-decides-what.md).
 
@@ -81,12 +102,13 @@ It is the default; `ATWAP_PLANNER=house` plays with the older planner (see Runni
 
 ### Since version 5 (18 December 2026)
 
-Two first acts were read blind by five readers, four of them Claude Opus and one an outside model. All five preferred the same one, which I had not. Tracing why led to these changes. None of them has been played yet: they have been tried only on written books and act plans, one book per version, so read the counts as direction.
+Two first acts were read blind by five readers, four of them Claude Opus and one an outside model. All five preferred the same one, which I had not. Tracing why led to these changes. Most were tried only on written books and act plans, one book per version, so read the counts as direction.
 
 - **Backstories.** `ABetterLife`, `bellona` and `laTerre` now give each lead what made them, what they hold to, who is dear and what is unfinished, drawn loosely from the works they are named for. Before, two rivals were the same sentence with the names swapped. The next book written drew its costs straight from the new lines ("breaks his claim to be an honest man who has not yet lied to her face").
 - **Drives follow the backstory.** They are still the engine's live record of what a person wants and how hard it presses. Their wording now comes from who the person is.
 - **Threads.** The book says which matters are major and minor and when each opens, returns and comes to a head, by act and by the clock, and how long the play runs. Without threads the act writer spent the play's main collision in the first act in five plans of nine. With them the main collision was held back in five plans of six. Once each act was also given its hours, what comes from outside fell in the act its thread belongs to; before that, a courier handed the lead the play's secret on the first morning.
 - **A kind of play.** Holding the collision back tends to take the lead off the stage with it. One sentence in the sketch saying what kind of play it is and whose it is brought her back when the act writer was shown it. It is now told to the writer of the book and of each act, in place of a fixed "Broadway play or short Hollywood comedy".
+- **One act played.** The first act from a book with all of the above was performed (901 model calls, 34 minutes, about six dollars) and read blind by four Claude Opus readers against the earlier favourite, two in each order. Three of four preferred the new one. All four found its people the more particular, which is what the backstories were for, and none said it had spent the play. All four also named the same two faults, and neither is the book's: one scene ran three times too long with nothing changing in it, and the last scene contradicted what had been played. So the limit has moved from the plan to the playing. One act, one pair: a lean.
 - **Housekeeping.** The play book is the default planner. A drive is no longer tied to the body by matching words in its text. Some dead code is gone.
 
 ### Read one
