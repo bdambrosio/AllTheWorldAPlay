@@ -21,6 +21,7 @@ DEFAULT_STYLE = 'Photorealistic, 35mm film'
 BONSAI = os.environ.get('BONSAI_URL', 'http://127.0.0.1:4001')
 IMAGE_URL = os.environ.get('IMAGE_URL', 'http://127.0.0.1:5008/generate_image')
 IMAGE_BACKEND = os.environ.get('IMAGE_BACKEND', 'bonsai-ternary-gemlite')
+NO_WORDS = 'The picture has no writing in it: no caption, no lettering, no signature'   # names in a prompt came out written under the faces
 one_at_a_time = threading.Lock()
 
 
@@ -39,7 +40,7 @@ def of_play_file(play_file):
 
 def portrait_prompt(style, setting, name, says):
     looks = says.split('. ')[0].rstrip('.')   # with the name: 'Jean Marquart, a hardworking young ...' says a man where the words after do not
-    return '. '.join(p for p in (style, f'Head and shoulders portrait of {looks}', f'Setting: {setting}' if setting else '') if p) + '.'
+    return '. '.join(p for p in (style, f'Head and shoulders portrait of {looks}', f'Setting: {setting}' if setting else '', NO_WORDS) if p) + '.'
 
 
 def scene_prompt(style, setting, heading, items):
@@ -54,7 +55,8 @@ def scene_prompt(style, setting, heading, items):
             break
         if item['kind'] == 'told':
             opening.append(item['text'])
-    return '. '.join(p.strip().rstrip('.') for p in (style, where[:1].upper() + where[1:], ' '.join(opening), f'Setting: {setting}' if setting else '') if p.strip()) + '.'
+    told = re.sub(r"\b[A-Z][A-Z']{2,}\b", lambda m: m.group(0).capitalize(), ' '.join(opening))   # a screenplay's NAMES in capitals were drawn as captions
+    return '. '.join(p.strip().rstrip('.') for p in (style, where[:1].upper() + where[1:], told, f'Setting: {setting}' if setting else '', NO_WORDS) if p.strip()) + '.'
 
 
 def server():

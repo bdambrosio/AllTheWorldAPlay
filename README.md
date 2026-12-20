@@ -36,7 +36,13 @@ Everything asked of the model is in one file, [`src/writer/method.md`](src/write
 | The plan of an act | Written just before the act, from the book and from what has been written: who knows what, what is open, and three to five scenes, each with what it is to bring to a head and never which way. |
 | The scenes | One call a scene. The writer has the play file, the book, the act's plan and every scene before it, as written. Nothing is summarised. |
 
-There is no simulated world in this version: no map, clock, record of what is so, or character objects. Consistency is carried by the text itself and by each act's note of who knows what. A written play is text; voices and pictures are not built for it yet.
+There is no simulated world in this version: no map, clock, record of what is so, or character objects. Consistency is carried by the text itself and by each act's note of who knows what.
+
+**Performing one.** [`src/writer/perform.py`](src/writer/perform.py) is a small local server with one page. It has a play file written and plays each scene line by line as soon as it is written, while the writer works on the next; or it plays a run already written. Beside the text a panel for each person follows the scene being played.
+
+- *Pictures.* A portrait of each person and a picture as each scene opens, made by the local picture server from the play's own text (its style line, how it describes the person, the scene's heading and opening description) with no model call. A person's face in a scene picture is not matched to their portrait.
+- *Voice.* A button has each spoken line said aloud by ElevenLabs, and the play waits for it. Each person is given one of the account's voices by one model call when voice is first switched on.
+- *Talking with a person.* Any person can be talked with from outside the play while it runs. It is a call of its own that reads the run folder and writes only its own chat folder: the writer never sees it and does not wait for it. The person knows only what they could know up to the line now on the page, even when the writer is scenes ahead. Tried on nine questions with two blind readers, no answer used anything its person could not have known.
 
 **Reading one.** [`src/writer/play_page.py`](src/writer/play_page.py) sets a written play as one HTML page and a PDF, with no model call: an act is a part, a scene is a chapter, and the text is as written. Beside the text a panel for each person follows the scene being read. It shows two things and labels them apart: from the page, the person's lines in the scene; from the act's plan, what the writer gave them to want there and what the plan says they know as the act opens. The plan is the writer's intent and not a record of the person's mind.
 
@@ -50,6 +56,16 @@ python src/writer/write_play.py src/plays/ABetterLife.py
 ```
 
 It calls Claude Opus 5.5 on the Anthropic API and needs `ANTHROPIC_API_KEY` (or `CLAUDE_API_KEY`) in the environment or in `~/.config/secrets.env`. A play is about 22 calls, and we expect it to cost five to ten dollars. The run's folder, under `~/.local/share/alltheworldaplay/written/`, holds a copy of the play file, the books, the readers' choice, each act's plan, each scene, `play.txt` and `usage.json` with the cost. A run that stopped is taken up with `--resume <folder>`; `--dry-run` makes no call and writes what the next step would send.
+
+To watch a play as it is written, with pictures, voice and talk, start the server and open the page it names:
+
+```
+python src/writer/perform.py
+```
+
+Pictures need the local picture server (`src/utils/klein_serve.py` on port 5008, or a Bonsai server on 4001); voice needs `ELEVENLABS_API_KEY`. Without either the play goes on without them. Each thing said to a person is one more model call.
+
+To set a written play as a book instead:
 
 ```
 python src/writer/play_page.py <run folder> --title "A Better Life"

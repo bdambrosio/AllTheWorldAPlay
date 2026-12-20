@@ -18,6 +18,9 @@ main section { scroll-margin-top: 4rem; }
 .card img { float: left; width: 3.4rem; height: 3.4rem; border-radius: 50%; object-fit: cover; margin: 0 .6rem .2rem 0; }
 .card p { clear: none; }
 .card::after { content: ''; display: block; clear: both; }
+#say { display: flex; gap: .5rem; margin-top: .8rem; }
+#say input { flex: 1; font: inherit; padding: .4rem .6rem; border: 1px solid #c9bea9; border-radius: 4px; background: #fff; }
+#say button { border: 1px solid #8a3b2e; border-radius: 4px; color: #8a3b2e; }
 </style></head><body>
 <header id="bar">
   <select id="plays"></select><button id="write" title="Have this play written, and perform it as it is written">Write and perform</button>
@@ -26,6 +29,7 @@ main section { scroll-margin-top: 4rem; }
   <span class="sep"></span>
   <button id="play" disabled>Play</button><button id="step" disabled title="One line">Step</button><button id="scene" disabled title="To the end of this scene">Scene</button>
   <select id="pace" title="How fast lines come"><option value="0.5">slow</option><option value="1" selected>as read</option><option value="2.5">fast</option></select>
+  <button id="voice" title="Say each spoken line aloud (ElevenLabs)">Voice</button>
   <button id="writer" disabled></button>
   <span id="says">Choose a play to have written, or open one already written.</span>
 </header>
@@ -55,10 +59,10 @@ async function lists() {
 }
 
 function begin(run) {
-  clearTimeout(timer); timer = null;
+  clearTimeout(timer); timer = null; hush();
   D = {run, scenes: [], acts: [], people: [], standing: {says: ''}};
   pos = {k: 0, i: 0}; playing = false; chapter = null; ended = false;
-  text.innerHTML = ''; cast.innerHTML = '';
+  text.innerHTML = ''; cast.innerHTML = ''; for (const n in talks) delete talks[n];
   history.replaceState(null, '', '?run=' + encodeURIComponent(run));
   poll(true, ++chain);
 }
@@ -110,13 +114,23 @@ function show(quiet) {
 }
 
 const words = it => (it.text || it.parts.map(p => p[1]).join(' ')).split(/\s+/).length;
+let voice = false, sound = null;
 function tick() {
   timer = null;
   if (!playing || !D) return;
+  const k0 = D.scenes[pos.k] && pos.i >= D.scenes[pos.k].items.length ? pos.k + 1 : pos.k, i0 = k0 == pos.k ? pos.i : 0;   // where the next line is
   const it = show(false);
   if (!it) { waiting(); return; }
-  timer = setTimeout(tick, Math.min(9000, Math.max(900, words(it) * 300)) / +$('pace').value);
+  const timed = () => { timer = setTimeout(tick, Math.min(9000, Math.max(900, words(it) * 300)) / +$('pace').value); };
+  if (!voice || it.kind != 'speech') { timed(); return; }
+  // a spoken line, with voice on: the play waits for it to be said; with no sound to be had it goes on as read
+  let gone = false; const on = f => () => { if (!gone) { gone = true; sound = null; f(); } };
+  sound = new Audio(`/speech?run=${encodeURIComponent(D.run)}&k=${k0}&i=${i0}`);
+  sound.onended = on(() => { timer = setTimeout(tick, 350); });
+  sound.onerror = on(timed);
+  sound.play().catch(on(timed));
 }
+function hush() { if (sound) { sound.onended = sound.onerror = null; sound.pause(); sound = null; } }
 function waiting() {
   document.querySelectorAll('main .wait').forEach(w => w.remove());
   if (D.standing.written) { if (!ended) { ended = true; text.insertAdjacentHTML('beforeend', '<p class="wait">The end.</p>'); } playing = false; }
@@ -156,13 +170,21 @@ function cards() {
         (s.wants[p.name] ? `<p><span class="tag">plan</span>${esc(s.wants[p.name])}</p>` : '') +
         (lines.length ? `<p class="last"><span class="tag">page</span>Last says: “${esc(lines[lines.length - 1])}”</p>` : '') + '</div>';
     }).join('');
-  if (box.open) person();
+  if (box.open && tab != 'chat') person();   // the talk is not redrawn under the hand that is typing in it
 }
 function person() {
   const p = D.people.find(p => p.name == open), s = now(), k = D.scenes.indexOf(s), act = D.acts[s.act];
-  const tabs = [['who', 'Who'], ['wants', 'Wants'], ['knows', 'Knows'], ['lines', 'Lines']];
+  const tabs = [['who', 'Who'], ['chat', 'Talk'], ['wants', 'Wants'], ['knows', 'Knows'], ['lines', 'Lines']];
   let body = '';
   if (tab == 'who') body = `<h4>From the play file</h4><p>${esc(p.says) || 'The play file says nothing of this person.'}</p>`;
+  if (tab == 'chat') {
+    const t = talks[p.name] || (talks[p.name] = {said: [], busy: false, loaded: false});
+    if (!t.loaded) { t.loaded = true; get(`/chat?run=${encodeURIComponent(D.run)}&name=${encodeURIComponent(p.name)}`).then(r => { t.said = (r.talk || []).concat(t.said); if (box.open && open == p.name && tab == 'chat') person(); }); }
+    body = `<p class="note">You are outside the play: nobody in it hears this, and the writer never sees it. ${esc(p.name)} knows only what ${esc(p.name)} could know up to the line now on the page, and answers from there.</p>` +
+      t.said.map(x => `<p><b>You.</b> ${esc(x.asked)}</p><p><b>${esc(p.name)}.</b> ${esc(x.answered)}</p>`).join('') +
+      (t.busy ? `<p class="note">${esc(p.name)} is thinking…</p>` : '') + (t.error ? `<p class="note">${esc(t.error)}</p>` : '') +
+      `<form id="say"><input id="asked" autocomplete="off" placeholder="Say something to ${esc(p.name)}" ${t.busy ? 'disabled' : ''}><button ${t.busy ? 'disabled' : ''}>Say</button></form>`;
+  }
   if (tab == 'wants') body = '<p class="note">From each act\'s plan: what the writer gave this person to want in the scene. Up to the scene being played.</p>' +
     (D.scenes.slice(0, k + 1).filter(x => x.wants[p.name]).map(x => `<div class="${x == s ? 'here' : ''}"><h4>${label(x)}: ${esc(x.title)}</h4><p>${esc(x.wants[p.name])}</p></div>`).join('') || '<p>No scene so far gives this person a want.</p>');
   if (tab == 'knows') {
@@ -176,6 +198,18 @@ function person() {
   box.innerHTML = `<header><h2>${esc(p.name)}</h2><span>${label(s)}</span><button data-close>Close</button></header>` +
     `<nav>${tabs.map(([t, name]) => `<button data-tab="${t}" class="${t == tab ? 'on' : ''}">${name}</button>`).join('')}</nav><div class="body">${body}</div>`;
 }
+const talks = {};   // name -> the talk with them, as this page has it
+box.addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = open, asked = $('asked').value.trim(), t = talks[name], run = D.run;
+  if (!asked || t.busy) return;
+  // where the performance stands as the thing is said: scene pos.k with pos.i of its items played
+  t.busy = true; t.error = ''; person();
+  const r = await post('/chat', {run, name, k: pos.k, i: pos.i, asked}).catch(err => ({error: String(err)}));
+  t.busy = false;
+  if (r.error) t.error = r.error; else t.said.push({asked, answered: r.answered});
+  if (D && D.run == run && box.open && open == name && tab == 'chat') { person(); const a = $('asked'); if (a) a.focus(); }
+});
 cast.addEventListener('click', e => { const c = e.target.closest('.card'); if (c) { open = c.dataset.name; person(); box.showModal(); } });
 box.addEventListener('click', e => {
   if (e.target.dataset.tab) { tab = e.target.dataset.tab; person(); }
@@ -191,9 +225,10 @@ $('write').onclick = async () => {
   await lists(); $('runs').value = r.run; begin(r.run);
 };
 $('open').onclick = () => { if ($('runs').value) begin($('runs').value); };
-$('play').onclick = () => { playing = !playing; if (playing && !timer) tick(); else if (!playing) { clearTimeout(timer); timer = null; } buttons(); };
-$('step').onclick = () => { playing = false; clearTimeout(timer); timer = null; show(false); buttons(); };
-$('scene').onclick = () => { playing = false; clearTimeout(timer); timer = null; let it = show(false); while (it && D.scenes[pos.k] && pos.i < D.scenes[pos.k].items.length) it = show(true); localStorage.setItem('at:' + D.run, JSON.stringify(pos)); cards(); buttons(); };
+$('play').onclick = () => { playing = !playing; if (playing && !timer && !sound) tick(); else if (!playing) { clearTimeout(timer); timer = null; hush(); } buttons(); };
+$('voice').onclick = () => { voice = !voice; $('voice').classList.toggle('on', voice); if (!voice && sound) { hush(); if (playing) tick(); } };
+$('step').onclick = () => { playing = false; clearTimeout(timer); timer = null; hush(); show(false); buttons(); };
+$('scene').onclick = () => { playing = false; clearTimeout(timer); timer = null; hush(); let it = show(false); while (it && D.scenes[pos.k] && pos.i < D.scenes[pos.k].items.length) it = show(true); localStorage.setItem('at:' + D.run, JSON.stringify(pos)); cards(); buttons(); };
 $('writer').onclick = async () => {
   const st = D.standing;
   if (st.writing) await post('/stop', {run: D.run});

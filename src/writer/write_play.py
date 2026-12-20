@@ -60,15 +60,18 @@ class DryRun(Exception):
 
 
 class Model:
-    def __init__(self, run, model, effort, dry):
+    def __init__(self, run, model, effort, dry, usage='usage.json'):
+        # usage: the file the calls are counted in. Whoever is not the writer keeps a count of its own
+        # (the chat: chat_usage.json), so that two programs never write one file.
         self.run, self.model, self.effort, self.dry = run, model, effort, dry
-        self.usage = json.loads((run / 'usage.json').read_text()) if (run / 'usage.json').exists() else {'calls': []}
+        self.usage_file = run / usage
+        self.usage = json.loads(self.usage_file.read_text()) if self.usage_file.exists() else {'calls': []}
         self.client = None
 
     def _client(self):
         if self.client is None:
             import anthropic
-            key = os.environ.get('ANTHROPIC_API_KEY') or os.environ.get('CLAUDE_API_KEY') or _key_from_secrets()
+            key = secret('ANTHROPIC_API_KEY', 'CLAUDE_API_KEY')
             # with no key the SDK falls back to a sign-in made with `ant auth login`
             self.client = anthropic.Anthropic(api_key=key, max_retries=4) if key else anthropic.Anthropic(max_retries=4)
         return self.client
@@ -127,20 +130,19 @@ class Model:
             print(f'  note: {label} was answered by {reply.model}, not {self.model}')
         self.usage['calls'].append(call)
         self.usage['dollars'] = round(sum(c[k] * PRICE[k] for c in self.usage['calls'] for k in PRICE) / 1e6, 2)
-        (self.run / 'usage.json').write_text(json.dumps(self.usage, indent=1))
+        self.usage_file.write_text(json.dumps(self.usage, indent=1))
         print(f"  {label}: {call['in'] + call['cache_write'] + call['cache_read']} in, {call['out']} out; ${self.usage['dollars']:.2f} so far", flush=True)
 
 
-def _key_from_secrets():
+def secret(*names):
+    """The first of these keys that is set, in the environment or else in ~/.config/secrets.env; None if none is."""
     path = Path.home() / '.config/secrets.env'
-    if not path.exists():
-        return None
     found = {}
-    for line in path.read_text().splitlines():
-        m = re.match(r'\s*(?:export\s+)?(ANTHROPIC_API_KEY|CLAUDE_API_KEY)\s*=\s*(.*)', line)
+    for line in path.read_text().splitlines() if path.exists() else []:
+        m = re.match(r'\s*(?:export\s+)?(\w+)\s*=\s*(.*)', line)
         if m:
             found[m.group(1)] = m.group(2).strip().strip('\'"')
-    return found.get('ANTHROPIC_API_KEY') or found.get('CLAUDE_API_KEY')
+    return next((v for v in (os.environ.get(n) or found.get(n) for n in names) if v), None)
 
 
 # ---- the steps -------------------------------------------------------------------------------------

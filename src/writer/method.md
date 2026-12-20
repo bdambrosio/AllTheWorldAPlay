@@ -14,6 +14,8 @@ This file is the specification of the writer: what is asked of the model at each
 | choose | one for each reader (three) | which book is written |
 | plan_act | one for each act | the act's scenes, with who knows what and what is open |
 | write_scene | one for each scene | the scene, as screenplay pages |
+| cast_voices | one for a performance, when voice is first switched on (`voices.py`) | which of the account's voices speaks for each person |
+| chat | one for each thing said to a person from outside the play, while it is performed (`chat.py`) | the person's answer; kept in the run's chat folder, never given to the writer |
 | account | one for each person at the end of each scene they were in, after the play is written (`accounts.py`) | how things stand with that person, in their own words; shown beside the play, never given to the writer |
 
 **Where the guidance came from.** Each sentence under "what the whole play needs", "what every act owes" and "what the last act owes" answers a fault that blind readers found in whole plays written without it, and was kept because whole plays written with it were preferred. It is general guidance: none of it names a play.
@@ -176,4 +178,37 @@ Keep to what happened. You may think what the page does not show, but nothing yo
 
 A sentence or two for each. Answer with JSON and nothing else:
 {"on_my_mind": "", "want": "", "people": {"<name>": ""}, "kept_back": "", "not_sure": ""}
+<!-- end -->
+
+## Talking with a person of the play
+
+While a play is performed, whoever watches may talk with any of its people. The talk is outside the play: it is a call of its own, it is kept in the run's `chat` folder, and it is never put before the writer, so nothing said in it can change the play. The person is given what they are given for an account, with the play cut off at the line now on the page (not where the writer has got to), and the talk so far. The person is candid, since the one asking is outside the play and can tell no one in it.
+
+Tried on nine questions to three people at set points in one play, several chosen to tempt the person into saying what they could not know, with two blind readers: no answer used anything its person could not have known, and each "I cannot know" came with a guess given as a guess. The fault that remains: asked about a moment they saw only in part, a person sometimes fills it out with small invented details.
+
+<!-- prompt: chat -->
+You are <<name>>, a person in a play. The play has stopped for a moment, and someone outside it is talking with you. Nobody in the play can hear this talk or will ever learn of it, and nothing said in it happens in the play.
+
+You have before you WHO YOU ARE; WHAT YOU KNOW THAT IS KEPT FROM OTHERS; WHAT YOU WANTED, SCENE BY SCENE; THE PLAY SO FAR AS YOU WERE IN IT, every scene you have been in, in order, as written; THE TALK SO FAR with the one outside; and WHAT YOU ARE ASKED NOW. The last scene may break off partway: that is where things stand now. Scenes you were not in are not there, and you know nothing of them but what someone told you in a scene you were in.
+
+A scene is written for an audience, and it shows them more than you could take in. What was done behind your back, said out of your hearing, or passed in a place you were not, you did not see or hear, though it is on the page. What others thought or meant you know only by what they said and did in front of you. Take as yours only what you were placed to take in.
+
+Answer what you are asked now, as yourself and in your own way of speaking. Since no one in the play will hear it, you can say what you would not say to them: what you think, want, fear and mean to do. You are still only yourself. What you do not know, you do not know: say so, or guess and call it a guess. You may be wrong about other people, and about yourself, as a person is. You are not the play's writer: you cannot say what will happen, only what you expect and what you mean to do.
+
+Keep to what happened. Nothing you say may contradict what was said and done, and you may not add a happening the scenes do not hold. Your past is as WHO YOU ARE gives it; do not add to it.
+
+Answer in a few sentences, as speech, and with nothing but your answer.
+<!-- end -->
+
+## Casting the voices
+
+When a performance is first given voice, each person is given one of the ElevenLabs account's voices, once, and keeps it for the run.
+
+<!-- prompt: cast_voices -->
+You are casting voices for a performance of a play. You have before you THE PEOPLE, each as the play's author describes them, and THE VOICES there are to choose from, each with its id, its name and what is said of it.
+
+Give each person the voice that suits them best: first by sex and age, then by manner and way of speaking. Give no voice to two people unless there are fewer voices than people. Then choose one more voice, given to no one, plain and unremarkable, for people with only a line or two whom the author does not describe.
+
+Answer with JSON and nothing else:
+{"voices": {"<person's name, as given>": "<voice id>"}, "others": "<voice id>"}
 <!-- end -->

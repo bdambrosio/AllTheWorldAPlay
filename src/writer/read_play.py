@@ -94,6 +94,18 @@ def scene_items(text, names=()):
     return title, heading, items
 
 
+def page_text(scene, upto=None):
+    """A scene back as plain pages, from its heading and its items (the first `upto` of them, or all):
+    what has been played of it so far."""
+    out = [scene['heading']] if scene['heading'] else []
+    for i in scene['items'][:upto]:
+        if i['kind'] == 'speech':
+            out.append('\n'.join([i['who'].upper() + (f" ({i['off']})" if i['off'] else '')] + [f'({t})' if kind == 'how' else t for kind, t in i['parts']]))
+        else:
+            out.append(i['text'])
+    return '\n\n'.join(out)
+
+
 def _words(items):
     return sum(len(i['text'].split()) if 'text' in i else sum(len(t.split()) for _, t in i['parts']) for i in items)
 

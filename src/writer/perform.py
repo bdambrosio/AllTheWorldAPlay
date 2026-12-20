@@ -17,6 +17,13 @@ got to is kept by the page.
     GET  /picture?run=&person=NAME | &scene=K   a portrait, or the picture of scene K (from 0) as it
                            opens: made once by the local picture server and kept in the run folder
                            (pictures.py); 404 where there is no picture server
+    GET  /speech?run=&k=&i=   item i of scene k said aloud (voices.py); 404 if it is not a spoken
+                           line or there is no ElevenLabs key
+    GET  /chat?run=&name=  the talk so far with that person
+    POST /chat             {"run", "name", "k", "i", "asked"}: one thing said to a person from outside
+                           the play, where the performance stands (chat.py); the answer comes back.
+                           It reads the run folder and writes only the run's chat folder: the
+                           writer neither sees it nor waits for it.
 
 The writer is started only by POST /run, and only this server's own writer is ever stopped.
 """
@@ -29,8 +36,10 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[1] / 'tools'))
 import book as setting                      # tools/book.py: the look of the page
+import chat
 import pictures
 import play_page
+import voices
 from read_play import people, read
 from write_play import ACTS, RUNS
 
@@ -131,7 +140,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header('Content-Type', kind + ('; charset=utf-8' if kind.startswith(('text', 'application/json')) else ''))
         self.send_header('Content-Length', str(len(data)))
-        self.send_header('Cache-Control', 'max-age=86400' if kind.startswith('image') else 'no-store')   # a picture, once made, does not change
+        self.send_header('Cache-Control', 'max-age=86400' if kind.startswith(('image', 'audio')) else 'no-store')   # a picture, once made, does not change
         self.end_headers()
         self.wfile.write(data)
 
@@ -148,6 +157,13 @@ class Handler(BaseHTTPRequestHandler):
             elif url.path == '/state':
                 run = run_folder(q.get('run', ''))
                 self.send(state(run, int(q.get('have', 0))) if run else {'error': 'no such run'}, code=200 if run else 404)
+            elif url.path == '/speech':
+                run = run_folder(q.get('run', ''))
+                file = voices.line(run, read(run), int(q['k']), int(q['i'])) if run else None
+                self.send(file.read_bytes(), 'audio/mpeg') if file else self.send({'error': 'no voice'}, code=404)
+            elif url.path == '/chat':
+                run = run_folder(q.get('run', ''))
+                self.send({'talk': chat.talk(run, q.get('name', '')) if run and '/' not in q.get('name', '/') else []})
             elif url.path == '/picture':
                 run = run_folder(q.get('run', ''))
                 file = None
@@ -168,6 +184,11 @@ class Handler(BaseHTTPRequestHandler):
                 if body.get('run') and run is None:
                     raise ValueError('no such run')
                 self.send({'run': start(play=body.get('play'), run=run)})
+            elif self.path == '/chat':
+                run = run_folder(body.get('run', ''))
+                if run is None:
+                    raise ValueError('no such run')
+                self.send({'answered': chat.answer(run, body['name'], int(body['k']), int(body['i']), str(body['asked']).strip())})
             elif self.path == '/stop':
                 proc = writers.get(body.get('run', ''))
                 if proc is not None and proc.poll() is None:
@@ -175,6 +196,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send({'stopped': proc is not None})
             else:
                 self.send({'error': 'nothing here'}, code=404)
+        except SystemExit as e:                      # the model helper stops a program with a sentence; here it is the answer
+            self.send({'error': str(e)}, code=502)
         except Exception as e:
             self.send({'error': f'{type(e).__name__}: {e}'}, code=400)
 
