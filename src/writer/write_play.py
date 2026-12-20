@@ -169,7 +169,8 @@ def scenes_of(run, act):
 
 def write_play(play_file, run, model, draws, readers):
     P = prompts()
-    play = ('THE PLAY FILE', Path(play_file).read_text(), True)
+    # the run keeps the play file it was written from (read_play.py reads the people from it)
+    play = ('THE PLAY FILE', kept(run / 'play_file.py', lambda: Path(play_file).read_text()), True)
 
     # 1. the book, drawn more than once
     method = ('THE METHOD', BOOK_METHOD.read_text(), False)
