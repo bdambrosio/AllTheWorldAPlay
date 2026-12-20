@@ -11,13 +11,16 @@ from two places and labelled so:
     from the page    whether the person is in the scene, and their lines in it
     from the plan    what the act's plan gave them to want in the scene, and what its "knows"
                      says they know as the act opens (which may tell what the play has not yet shown)
-A click on a panel opens the rest: what the play file says of the person, their wants scene by
-scene, what they know, and their lines. The plan is the writer's intent, not a record of the
-person's mind: nothing here is the person's own account.
+    own account      where accounts have been made (accounts.py, RUN/accounts/): how things stand with
+                     the person at the end of the last scene they were in, in their own words
+A click on a panel opens the rest: what the play file says of the person, their own account, their
+wants scene by scene, what they know, and their lines. The plan is the writer's intent, not a
+record of the person's mind; the account is the person's own, made from only what they could know,
+and may be mistaken as a person is.
 
 The setting of the book (type, page, PDF) is that of tools/book.py.
 """
-import argparse, html, json, sys
+import argparse, html, json, string, sys
 from datetime import datetime
 from pathlib import Path
 
@@ -44,7 +47,7 @@ def speech(item):
 
 def chapter(act, scene, count):
     out = [f'<section class="chapter" id="a{act["number"]}s{scene["number"]}" data-scene="{count}">',
-           f'<p class="count">Chapter {number(count + 1)}</p><h2>{words(scene["title"].title() if scene["title"].isupper() else scene["title"])}</h2>']
+           f'<p class="count">Chapter {number(count + 1)}</p><h2>{words(string.capwords(scene["title"]) if scene["title"].isupper() else scene["title"])}</h2>']
     if scene['heading']:
         out.append(f'<p class="where">{words(scene["heading"])}</p>')
     opened = False
@@ -76,6 +79,7 @@ def known(plan):
 def panels(play):
     """What the panels show, for the script on the page."""
     scenes, acts = [], []
+    made = Path(play['run']) / 'accounts'
     for act in play['acts']:
         by, whole = known(act['plan'])
         acts.append({'number': act['number'], 'title': act['title'], 'knows': by, 'knows_whole': whole})
@@ -87,7 +91,8 @@ def panels(play):
             plan = s['plan']
             scenes.append({'id': f'a{act["number"]}s{s["number"]}', 'act': len(acts) - 1, 'number': s['number'], 'title': s['title'],
                            'place': plan.get('location', ''), 'time': when(plan.get('time')),
-                           'wants': {n: (c or {}).get('goal', '') for n, c in (plan.get('characters') or {}).items()}, 'lines': lines})
+                           'wants': {n: (c or {}).get('goal', '') for n, c in (plan.get('characters') or {}).items()}, 'lines': lines,
+                           'accounts': {f.stem.rsplit('_', 1)[0]: json.loads(f.read_text()) for f in sorted(made.glob(f'*_a{act["number"]}s{s["number"]}.json'))}})
     said = {}
     for s in scenes:
         for who, l in s['lines'].items():
@@ -95,7 +100,8 @@ def panels(play):
     told = {p['name']: p['says'] for p in play['people']}
     planned = {n for s in scenes for n in s['wants']}
     names = sorted(set(told) | planned, key=lambda n: -said.get(n, 0))   # those the play file or a plan names; a waiter with two lines has no panel
-    return {'people': [{'name': n, 'says': told.get(n, ''), 'lines': said.get(n, 0)} for n in names], 'acts': acts, 'scenes': scenes}
+    return {'people': [{'name': n, 'says': told.get(n, ''), 'lines': said.get(n, 0)} for n in names], 'acts': acts, 'scenes': scenes,
+            'accounts': any(s['accounts'] for s in scenes)}
 
 
 CSS = """
@@ -142,6 +148,8 @@ let at = 0, open = null, tab = 'who';
 const inScene = (name, s) => name in s.wants || name in s.lines;
 const lastSeen = (name, k) => { for (let i = k - 1; i >= 0; i--) if (inScene(name, D.scenes[i])) return D.scenes[i]; return null; };
 const label = s => `Act ${D.acts[s.act].number}, scene ${s.number}`;
+// the person's latest account at or before scene k: made at the end of a scene, so while scene k is being read it is the one before
+const account = (name, k) => { for (let i = k; i >= 0; i--) if (D.scenes[i].accounts[name]) return {scene: D.scenes[i], a: D.scenes[i].accounts[name]}; return null; };
 
 function cards() {
   const s = D.scenes[at];
@@ -151,15 +159,25 @@ function cards() {
       if (!here) { const b = lastSeen(p.name, at); return `<div class="card off" data-name="${esc(p.name)}"><span class="state">not in this scene</span><div class="name">${esc(p.name)}</div><p>${b ? 'Last seen in ' + label(b).toLowerCase() + '.' : 'Not yet seen.'}</p></div>`; }
       return `<div class="card" data-name="${esc(p.name)}"><span class="state">${lines.length} line${lines.length == 1 ? '' : 's'}</span><div class="name">${esc(p.name)}</div>` +
         (s.wants[p.name] ? `<p><span class="tag">plan</span>${esc(s.wants[p.name])}</p>` : '') +
-        (lines.length ? `<p class="last"><span class="tag">page</span>Last says: “${esc(lines[lines.length - 1])}”</p>` : '') + '</div>';
+        (lines.length ? `<p class="last"><span class="tag">page</span>Last says: “${esc(lines[lines.length - 1])}”</p>` : '') +
+        (s.accounts[p.name] ? `<p><span class="tag">own account, at its end</span>${esc(s.accounts[p.name].want || '')}</p>` : '') + '</div>';
     }).join('');
 }
 
 function person() {
   const p = D.people.find(p => p.name == open), s = D.scenes[at], act = D.acts[s.act];
-  const tabs = [['who', 'Who'], ['wants', 'Wants'], ['knows', 'Knows'], ['lines', 'Lines']];
+  const tabs = [['who', 'Who']].concat(D.accounts ? [['account', 'Account']] : [], [['wants', 'Wants'], ['knows', 'Knows'], ['lines', 'Lines']]);
   let body = '';
   if (tab == 'who') body = `<h4>From the play file</h4><p>${esc(p.says) || 'The play file says nothing of this person.'}</p><p class="note">${p.lines} lines in the whole play.</p>`;
+  if (tab == 'account') {
+    const got = account(p.name, at);
+    const parts = [['on_my_mind', 'On my mind'], ['want', 'What I want'], ['kept_back', 'What I keep back'], ['not_sure', 'What I am not sure of']];
+    body = !got ? '<p>No account yet: this person has not been in a scene so far.</p>' :
+      `<p class="note">${esc(p.name)}'s own account at the end of ${label(got.scene).toLowerCase()}, "${esc(got.scene.title)}"${got.scene == s ? ', the scene being read' : ''}. It was made from only what ${esc(p.name)} could know, and may be mistaken as a person is.</p>` +
+      parts.slice(0, 2).map(([k, t]) => `<h4>${t}</h4><p>${esc(got.a[k] || '')}</p>`).join('') +
+      '<h4>How I stand with each</h4>' + Object.entries(got.a.people || {}).map(([n, v]) => `<p><b>${esc(n)}.</b> ${esc(v)}</p>`).join('') +
+      parts.slice(2).map(([k, t]) => `<h4>${t}</h4><p>${esc(got.a[k] || '')}</p>`).join('');
+  }
   if (tab == 'wants') body = '<p class="note">From each act\\'s plan: what the writer gave this person to want in the scene. Up to the scene being read.</p>' +
     D.scenes.slice(0, at + 1).filter(x => x.wants[p.name]).map(x => `<div class="${x == s ? 'here' : ''}"><h4>${label(x)}: ${esc(x.title)}</h4><p>${esc(x.wants[p.name])}</p></div>`).join('') || '<p>No scene so far gives this person a want.</p>';
   if (tab == 'knows') {

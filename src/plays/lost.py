@@ -68,8 +68,8 @@ W = context.Context([S, J],
     scenario_module=forest,  # Pass the forest scenario module
     server_name=server_name)
 # what kind of play this is, in a sentence: told to the writer of the play book and of each act (sim/book_planner.py kind)
-W.kind_of_play = ("A short film, part mystery and part romance: light, curious, a little eerie. "
-                  "The mystery matters less than whether these two come to trust each other.")
+W.kind_of_play = ("A romance with a mystery around it: light, curious, a little eerie. "
+                  "What matters is whether these two come to trust each other; the mystery is what tests it.")
 W.strangers()   # neither knows the other's name until it is said
 # This play has a director (sim/director.py): each performance it writes the question the play
 # stands on from this sketch and settles what is so behind it; what these two do about it is theirs.

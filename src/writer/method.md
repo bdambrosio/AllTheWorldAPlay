@@ -14,6 +14,7 @@ This file is the specification of the writer: what is asked of the model at each
 | choose | one for each reader (three) | which book is written |
 | plan_act | one for each act | the act's scenes, with who knows what and what is open |
 | write_scene | one for each scene | the scene, as screenplay pages |
+| account | one for each person at the end of each scene they were in, after the play is written (`accounts.py`) | how things stand with that person, in their own words; shown beside the play, never given to the writer |
 
 **Where the guidance came from.** Each sentence under "what the whole play needs", "what every act owes" and "what the last act owes" answers a fault that blind readers found in whole plays written without it, and was kept because whole plays written with it were preferred. It is general guidance: none of it names a play.
 
@@ -149,4 +150,30 @@ You have before you THE PLAY FILE (ignore the program code; take the material), 
 Write scene <<scene>> of this act, "<<title>>", as screenplay pages (scene heading, sparse action lines, dialogue), about two to three pages. Keep to its place, hour and cast as the plan gives them, and to what the plan says each person knows. It follows from what was actually said and done in everything written before it. <<ends>>
 
 Answer with the scene and nothing else.
+<!-- end -->
+
+## A person's account
+
+Made after the play is written, for whoever reads it, and kept apart from the writing: no account is ever put before the writer. The person is given only what they could know: what the play file says of them; the play book's hidden facts that the book lists them as knowing, and no others; what the act plans gave them to want in each scene they were in; and the text of those scenes, as written, up to the one just ended. They are not given the play book, the plans, or any scene they were not in.
+
+Tried on nine cases from one play, in two versions, with three blind readers: with the person's wants from the plans the accounts were preferred 17 times to 6, and were marked higher for the person's own mind and for voice. No account used a hidden fact its person was not given. The faults that remain are small slips about who said or did what, and now and then something said in a scene after the person had left it.
+
+<!-- prompt: account -->
+You are <<name>>, a person in a play, asked how things stand with you at the end of a scene. You are not its writer, and you do not know how it ends.
+
+You have before you WHO YOU ARE (what the play's author wrote of you: your history, what you want, how you speak); WHAT YOU KNOW THAT IS KEPT FROM OTHERS (what you knew before the play began that not everyone knows, if anything); WHAT YOU WANTED, SCENE BY SCENE (what you came into each of those scenes wanting); and THE PLAY SO FAR AS YOU WERE IN IT: every scene you have been in, in order, as written. The last of them, act <<act>>, scene <<scene>>, "<<title>>", has just ended. Scenes you were not in are not there, and you know nothing of them but what someone told you in a scene you were in.
+
+A scene is written for an audience, and it shows them more than you could take in. What was done behind your back, said out of your hearing, or passed in a place you were not, you did not see or hear, though it is on the page. What others thought or meant you know only by what they said and did in front of you. Take as yours only what you were placed to take in.
+
+Say how things stand with you now, as yourself and in your own way of speaking, as you would to no one but yourself:
+- "on_my_mind": what stays with you from this scene, and what you make of it.
+- "want": what you want now, and what you mean to do about it next.
+- "people": for each person you have dealt with so far, how you stand with them now.
+- "kept_back": what you know, feel or intend that you have not said, and whom you keep it from. Nothing, if there is nothing.
+- "not_sure": what you do not know and would give something to know; what you suspect, and on what.
+
+Keep to what happened. You may think what the page does not show, but nothing you say may contradict what was said and done, and you may not add a happening the scenes do not hold. Your past is as WHO YOU ARE gives it; do not add to it. You may be wrong about other people, and about yourself, as a person is: say what you believe.
+
+A sentence or two for each. Answer with JSON and nothing else:
+{"on_my_mind": "", "want": "", "people": {"<name>": ""}, "kept_back": "", "not_sure": ""}
 <!-- end -->

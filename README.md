@@ -38,6 +38,10 @@ Everything asked of the model is in one file, [`src/writer/method.md`](src/write
 
 There is no simulated world in this version: no map, clock, record of what is so, or character objects. Consistency is carried by the text itself and by each act's note of who knows what. A written play is text; voices and pictures are not built for it yet.
 
+**Reading one.** [`src/writer/play_page.py`](src/writer/play_page.py) sets a written play as one HTML page and a PDF, with no model call: an act is a part, a scene is a chapter, and the text is as written. Beside the text a panel for each person follows the scene being read. It shows two things and labels them apart: from the page, the person's lines in the scene; from the act's plan, what the writer gave them to want there and what the plan says they know as the act opens. The plan is the writer's intent and not a record of the person's mind.
+
+**Each person's own account.** [`src/writer/accounts.py`](src/writer/accounts.py) asks each person, at the end of every scene they were in, how things stand with them: what is on their mind, what they want, how they stand with each of the others, what they keep back and what they are not sure of. The person is given only what they could know: what the play file says of them, the hidden facts the play book lists them as knowing, what the plans gave them to want, and the text of the scenes they were in. The page shows the accounts in a tab of their own. They are for the reader and are never given to the writer. Tried on nine cases from one play with three blind readers, no account used a hidden fact its person had not been given; the faults were small slips about who said or did what. The program has been checked without calling the model and has not yet run on the API.
+
 ### Running it
 
 ```
@@ -45,7 +49,17 @@ pip install -r src/requirements.txt
 python src/writer/write_play.py src/plays/ABetterLife.py
 ```
 
-It calls Claude Opus 5.5 on the Anthropic API and needs `ANTHROPIC_API_KEY` (or `CLAUDE_API_KEY`) in the environment or in `~/.config/secrets.env`. A play is about 22 calls, and we expect it to cost five to ten dollars. The run's folder, under `~/.local/share/alltheworldaplay/written/`, holds the books, the readers' choice, each act's plan, each scene, `play.txt` and `usage.json` with the cost. A run that stopped is taken up with `--resume <folder>`; `--dry-run` makes no call and writes what the next step would send.
+It calls Claude Opus 5.5 on the Anthropic API and needs `ANTHROPIC_API_KEY` (or `CLAUDE_API_KEY`) in the environment or in `~/.config/secrets.env`. A play is about 22 calls, and we expect it to cost five to ten dollars. The run's folder, under `~/.local/share/alltheworldaplay/written/`, holds a copy of the play file, the books, the readers' choice, each act's plan, each scene, `play.txt` and `usage.json` with the cost. A run that stopped is taken up with `--resume <folder>`; `--dry-run` makes no call and writes what the next step would send.
+
+```
+python src/writer/play_page.py <run folder> --title "A Better Life"
+```
+
+This writes `play.html` and `play.pdf` into the run folder; the PDF needs Chrome or Chromium. To add the accounts, run this first; it is one call for each person in each scene, about forty for a play, and we expect two to four dollars:
+
+```
+python src/writer/accounts.py <run folder>
+```
 
 ### Before version 6
 
