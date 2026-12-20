@@ -98,7 +98,7 @@ How far to trust it. Books were compared blind, by Claude Opus on unlabelled cop
 - Whole books from those premises were preferred in 11 of 18 pairs, with 5 against and 2 split. I had set 13 as the bar, so this is a lean and not a result.
 - One three-act performance has been played from a book. Its second act had the best scene so far and the play as a whole did not work: scenes repeated, and what was hidden never came out. A better book does not yet make a better performance.
 
-It is the default; `ATWAP_PLANNER=house` plays with the older planner (see Running it).
+It is the only planner: the older one, with its director and playwright, was taken out on 19 December.
 
 ### Since version 5 (18 December 2026)
 
@@ -189,7 +189,7 @@ Three models share a play, set in `src/plays/config.py`:
 
 `ATWAP_LLM=vllm ./start-local.sh` plays the parts on a local model instead (an OpenAI-compatible server on port 5000), and with `ATWAP_PLAN_LLM=same ATWAP_LINE_LLM=none ATWAP_DIRECTOR_LLMS=vllm` as well that model does everything, so no keys are needed; the plays are much weaker that way.
 
-By default (`ATWAP_PLANNER=book`; `ATWAP_PLANNER=house` for the older planner) a play has the whole play thought out as a play book before it opens (a minute or two), and each act written from the book and from what was really played; the book is shown in the Director's Chair and kept in `~/.local/share/alltheworldaplay/books/`. `ATWAP_BOOK=<path>` with it plays a saved book. `ATWAP_SEED=<seed>` repeats a performance's dice (the seed is in its trace), not the models' words.
+A play has the whole play thought out as a play book before it opens (a minute or two), and each act written from the book and from what was really played; the book is shown in the Director's Chair and kept in `~/.local/share/alltheworldaplay/books/`. `ATWAP_BOOK=<path>` with it plays a saved book. `ATWAP_SEED=<seed>` repeats a performance's dice (the seed is in its trace), not the models' words.
 
 You need:
 

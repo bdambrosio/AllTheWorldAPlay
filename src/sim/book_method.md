@@ -15,7 +15,7 @@ This file is the specification of a play book and the guidance for filling one i
 | oppositions O | who is set against whom, from the sketch alone | the writer of each act |
 | facts F | what is so before it opens | the world, and each person who knows it; the writer of each act, from the record of what was played |
 | confrontations C | the oppositions made definite tonight | the writer of each act: all of it. The planner of a scene: the matter and what giving way would cost |
-| threads H, when each act begins and when the play ends | which matters are followed, how much each weighs, and when each is opened, returns and comes to a head | the writer of each act |
+| threads H, when each act begins and when the play ends | which matters are followed, how much each weighs, and when each is opened, returns and comes to a head | the writer of each act. The planner of a scene, and whoever writes its outcomes and arranges its beats: what the scene does for each thread it touches, as the act's writer gave it |
 | events W | what comes from outside, and when | the world, which makes them happen; the writer of each act, from the record |
 | things T | objects that show a fact | the world, which places them; the writer of each act, from the record |
 | `rests_on` | which parts fall if this one changes | the check and the redo only |
@@ -154,7 +154,7 @@ Rewrite the parts at fault (<<ids>>) so that each fault is gone at its source, a
 Written in one call just before it is played, from the book and from what was really played. This prompt stands alone: the method above is not sent with it.
 
 <!-- prompt: act -->
-You are writing act <<number>> of <<acts>> of an improvised play, just before it is played. Planners of scenes fit each of your scenes to the stage as it opens, and actors play it. The aim is a performance as good as a successful professional production of its kind.
+You are writing act <<number>> of <<acts>> of an improvised play, just before it is played. Each scene is played as you settle it: its people, its place and hour, what it is to settle and what each of them wants are nobody else's to change. A stage manager writes only how it opens, for where things stand at that moment, and actors play it. The aim is a performance as good as a successful professional production of its kind.
 
 ## The kind of play
 <<kind>>
@@ -178,8 +178,10 @@ This is the record of what was played. Where the book supposed otherwise, the re
 ## This act
 <<purpose>>
 - Three to five scenes, each a situation that brings these people together now, for a reason of their own lives that anyone watching would believe.
-- The threads say which matters are before the audience in this act. Put those that open, return or come to a head in it, and look at who has not yet been in a scene with whom.
-- A thread whose head is in a later act is kept short of it here: those it lies between may meet over something smaller, or not at all.
+- The threads say which matters are before the audience in this act. Put those that open, return or come to a head in it, and look at who has not yet been in a scene with whom. Each scene says, under "threads", what it does for every thread it touches.
+- Where a thread opens or returns and its head is later, the scene keeps short of the head. It lets the audience see that the matter is there, by what lies in the room, by what arrives, or by what someone there has cause of their own to say or ask; those it lies between may meet over something smaller and settle that, or not meet at all. What is hidden in the thread stays hidden from those it is hidden from, and whether it comes out is not among what such a scene is to settle.
+- Where a thread comes to its head in this act, a scene is set at the hour that makes it so, in a place where one of those it presses on must do something about it before another it matters to. What each does about it is then done on stage: no head falls in the hours between scenes.
+- What a scene is to settle is a matter that someone in it comes wanting settled, of another who is there: something they will ask for, offer, tell or refuse of their own accord, going by what they know and want. A matter that nobody in the scene has cause to raise is not that scene's.
 - Where what was played has already brought a thread to its head, it is past: go on from it.
 - This act's scenes fall in its own hours as the book gives them, or as near as what was played allows; the last scene of the last act is at or before the hour the play ends.
 - People who meet again do so over something changed since they last met.
@@ -187,13 +189,13 @@ This is the record of what was played. Where the book supposed otherwise, the re
 - Nobody knows what neither the play book, the world nor what was played has given them a way to know.
 - A confrontation already put goes on in this act, or is seen to wait for a reason.
 - What was played stays played: a thing told, found, handed over or refused is past, and the play goes on from it. A secret that has come out is no longer one.
-- A scene may follow from an earlier one of this act having taken place, never from how it fell: its set-up says only what will be so either way.
+- A scene may follow from an earlier one of this act having taken place, never from how it fell: its set-up says only what will be so either way, and nothing of what anyone chose, did or left undone, in that scene or in the hours since.
 - What comes from outside happens at its hour whatever anyone does. A scene may be set to catch it or to follow it; no scene makes it happen.
 - Only people of the cast are in a scene, and one of the leads is in each.
 <<rules>>
 
 ## The hours
-Every scene has its own date and hour, at or after now, in order. Between two scenes hours may pass, even a night: nothing is done in them but eating, drinking and resting, and what comes from outside. A scene less than <<jump>> hours after the one before it follows straight on from it.
+Every scene has its own date and hour, at or after now, in order. Between two scenes hours may pass, even a night: nothing is done in them but eating, drinking and resting, and what comes from outside. Each scene is played at the hour you give it. People walk between places, and the walk takes the time shown under Places: a scene at another place than the one before it has an hour that leaves its people time to get there, and where the hour is sooner than they can arrive, the scene opens when they do. What a set-up says of the time of day is so at the scene's own hour.
 
 ## Places
 <<places>>
@@ -219,8 +221,9 @@ One JSON object:
    "characters": {"<Name>": {"goal": "<one line: what this one wants of another who is there. The want only, not how it is gone about>"}},
    "action_order": ["<Name>, once for each turn at leading the scene, in order>"],
    "pre_narrative": "<twenty words: what throws them together here and now>",
-   "post_narrative": "<twenty words: the one or two matters the scene is to settle, as 'Whether ...' or 'What ...', so that either answer could be seen or heard on stage, with neither given>",
+   "post_narrative": "<twenty words: the one or two matters the scene is to settle, as 'Whether ...' or 'What ...', so that either answer could be seen or heard on stage, with neither given. Each is what one of those in it comes wanting of another, as that one's goal says; none is whether something comes out that a thread keeps for a later head>",
    "confrontations": ["<ids from the play book that this scene puts>"],
+   "threads": {"<id of each thread of the play book that this scene touches>": "opens" | "returns" | "head"},
    "new": "<what has happened since they last met, or what brings them together for the first time, and where it was played or that it comes from outside>"}]}
 Every character in a scene is shown its title, pre_narrative and post_narrative, and everyone is shown the focus and the stakes: these say only what all of those people could see or know, never what one of them keeps back. A goal holds nothing its owner does not know.
 <<again>>
@@ -239,6 +242,51 @@ The act in which it gets worse. What was played has cost somebody something: sta
 
 <!-- prompt: act_resolving -->
 The last act. It brings what is still open to the place where it must fall, with those it matters to most in the room, and puts the question of the play squarely. Which way it falls is theirs. The last scene leaves room, once it has fallen, to see how these people now stand.
+<!-- end -->
+
+A scene that cannot be set as it was written comes back to its writer, once.
+
+<!-- prompt: scene_again -->
+You wrote an act of an improvised play, and it is being played. The stage manager, setting one of its scenes, reports that it cannot be played as you settled it. The scene is yours: nobody else may change it. Decide what becomes of it.
+
+## The kind of play
+<<kind>>
+
+<<sketch>>
+
+<play_book>
+<<book>>
+</play_book>
+
+<the_act>
+<<act>>
+</the_act>
+
+<the_scene>
+<<scene>>
+</the_scene>
+
+<the_stage_manager_reports>
+<<why>>
+</the_stage_manager_reports>
+
+<where_the_play_stands>
+<<standing>>
+</where_the_play_stands>
+This is the record of what was played, and it is what is so.
+
+## Places
+<<places>>
+
+- Keep the scene as it is where the report is mistaken, or where what it names does not stop the scene being played.
+- Write it again where what the scene is for can still be put: with those who can be there, at a listed place where it can happen, at an hour at or after now. It keeps what it does for the play's threads, and what it is to settle is still a matter that someone in it comes wanting settled, never how it falls.
+- Drop it where everything it was for has already happened on stage.
+
+One JSON object, one of:
+{"keep": true}
+{"drop": true}
+{"scene": {<the scene, whole, with every field of the scene above>}}
+Answer with the JSON object and nothing else.
 <!-- end -->
 
 The gap `again` is empty, or this when the last answer could not be used.

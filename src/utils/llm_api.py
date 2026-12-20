@@ -215,7 +215,7 @@ REASONING_GROUPS = {
     'page': ('Character.generate_acts', 'generate_dialog_turn', 'bystander_cut_in', 'Context.do', 'Context.look',
              'record.check', 'plan_scene'),
     # plans and judgements behind the page
-    'plan': ('NarrativeCharacter.write_narrative', 'integrate_narratives',
+    'plan': ('NarrativeCharacter.pursuit',
              'Character.generate_task_plan', 'instantiate_narrative_goal', 'check_post_state_ambiguity',
              'test_termination', 'told_briefly'),
 }
@@ -287,15 +287,14 @@ def reasoning():
 # ---- the planner: the calls that write the play's plan go to the server named in
 # plays/config.py (plan_server_name), whichever model plays the parts.
 PLAN_TAGS = frozenset((
-    'NarrativeCharacter.negotiate_central_narrative', 'merge_central_narratives',
-    'NarrativeCharacter.write_narrative', 'integrate_narratives', 'act_central_narrative',
-    'frame_episode', 
+    'NarrativeCharacter.negotiate_central_narrative',
+    'NarrativeCharacter.pursuit',   # what a lead is privately after, asked before each act (NarrativeCharacter.settle_pursuit)
     'plan_scene', 
     'scene.outcomes',   # a scene's planned ending as what to watch for (sim/scene.py): written once, read at every check
     'scene.beats',      # the actors' proposals arranged into the scene's beats (sim/scene.py)
     'check_post_state_ambiguity',
-    'book.oppositions', 'book.premises', 'book.choose', 'book.confront', 'book.outside', 'book.check', 'book.redo', 'book.act',   # a play book, and an act from it (sim/book_planner.py)
-    'director.answers', 'director.behind', 'director.read',   # what lies behind a play that stands on a question (sim/director.py)
+    'book.oppositions', 'book.premises', 'book.choose', 'book.confront', 'book.threads', 'book.outside', 'book.check', 'book.redo', 'book.act', 'book.scene',   # a play book, and an act from it (sim/book_planner.py)
+    'director.read',   # what of it the leads have come to, read after an act (sim/director.py)
     'stage.resolve_deed', 'stage.resolve_say', 'stage.check_scene'))   # what a deed or a line does in the world as it stands (sim/resolver.py); the last is offline (sim/scene_check.py)
 # How hard a call thinks where nothing else says (set_reasoning): the resolver was tested at low.
 TAG_EFFORT = {'stage.resolve_deed': 'low', 'stage.resolve_say': 'low'}

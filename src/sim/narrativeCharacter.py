@@ -205,7 +205,7 @@ Answer in these lines only, each in your own voice, in a sentence or two, and le
         for name in unknown:   # the world's account names everyone; this character has not heard the name
             prompt = re.sub(rf'\b{re.escape(name)}\b', 'the stranger', prompt)
         for attempt in range(2):
-            reply = self.context.llm.ask({}, [UserMessage(content=prompt)], tag='NarrativeCharacter.write_narrative', temp=0.7, stops=['</end>'], max_tokens=1200) or ''
+            reply = self.context.llm.ask({}, [UserMessage(content=prompt)], tag='NarrativeCharacter.pursuit', temp=0.7, stops=['</end>'], max_tokens=1200) or ''
             found = {t: ' '.join(m.group(1).split()) for t in self.PURSUIT_TAGS
                      for m in [re.search(rf'^\s*#{t}\s+(.+?)(?=^\s*#|\Z)', reply, re.M | re.S)] if m}
             if found.get('after'):
@@ -274,49 +274,6 @@ Reply with your words and nothing else."""
         if answer:
             asked.append((question, answer))
         return answer
-
-    LEANING = """You are {name}. This is your life, not a story you are telling. You have a moment to yourself before whatever comes next. Nobody else will hear this.
-
-Who you are:
-{who}
-
-What drives you, most pressing first:
-{drives}
-
-What you are privately after:
-{pursuit}
-
-How you feel: {feeling}
-
-Where things stand, as you know it:
-{now}
-
-What you have lived through here, as you saw and heard it:
-{lived}
-
-How you see the others:
-{others}
-
-What are you inclined to do next? Say what you would want to do, bring up or find out, and with whom; and what you would put off or keep away from, if there is something. It is an inclination: you have settled nothing, and others will have their own.
-Keep to what you know, and add nothing to your past or to the world. One to three sentences, in your own voice.
-</end>"""
-
-    def leaning(self, then=None):
-        """What this character is inclined to next, said by the character from what it alone knows, for the
-        scene planner as it writes the scene (Context.plan_scene). It is not shown the plan, and what it says
-        is kept nowhere: not in its memory, its notes or the record. (A choice used to be made for a
-        scene before it was played, and the actor was told it would come to it; the ending was
-        kept open meanwhile, and the same question had two answers.)
-        then: the hour the scene is played at, when hours pass before it: it is asked as of then."""
-        known = [m for m in self.actor_models.known_actors.values() if m.name != 'Viewer']
-        prompt = self.LEANING.format(
-            name=self.name, who=self.get_character_description(), drives=drives.drive_lines(self), pursuit=self.pursuit_text() or 'Nothing settled yet.',
-            feeling=self.emotionalStance.to_string() if getattr(self, 'emotionalStance', None) else 'calm',
-            now=record.seen_by(self) + (f"\nThat was then. It is {then:%H:%M} now, {stage.part_of(then)}: the hours between have passed with nothing to tell of them, and you have eaten, drunk and rested." if then is not None else ''),
-            lived=self.lived(30) or 'Nothing yet: it is only beginning.', others='\n'.join(f'- {m.name}: {m.relationship or "nothing yet"}' for m in known) or '- nobody')
-        for name in (getattr(self, 'unknown_names', None) or ()):   # a name it has not heard is not its to use
-            prompt = re.sub(rf'\b{re.escape(name)}\b', 'the stranger', prompt)
-        return ' '.join((self.context.llm.ask({}, [UserMessage(content=prompt)], tag='NarrativeCharacter.leaning', temp=0.7, stops=['</end>'], max_tokens=200) or '').split())
 
     async def negotiate_central_narrative(self, round:int, play_file_content, map_file_content=None):
         """Negotiate the central dramatic question with other characters"""

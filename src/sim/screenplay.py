@@ -65,21 +65,6 @@ class Screenplay:
     acts: list = field(default_factory=list)       # [ActRecord], in the order played
 
     # ----------------------------------------------------------------- the question
-    def set_question(self, reply):
-        """Take the merged central question from the playwright's reply: a paragraph, followed
-        by its elements on tagged lines (#question, #stakes, #tension, #role <name>: ...,
-        #success, #failure). The paragraph is kept as written for the planning prompts; the
-        elements are what an actor's notes are built from (story_for)."""
-        # the tags may come on one line ('...costs something. #question ... #stakes ...'): read at
-        # line starts only, the paragraph kept them all, and every actor's notes carried the other's
-        # role and how the play was to succeed and fail
-        reply = re.sub(r'\s+#(question|stakes|tension|success|failure|role)\b', r'\n#\1', reply or '')
-        find = lambda tag: next((m.strip() for m in re.findall(rf'^\s*#{tag}\s+(.+)$', reply or '', re.M)), '')
-        text = re.sub(r'^\s*#(question|stakes|tension|success|failure|role)\b.*$', '', reply or '', flags=re.M).strip()
-        self.question = {'text': text, **{tag: find(tag) for tag in QUESTION_TAGS},
-                         'roles': {n.strip().strip('*'): r.strip()
-                                   for n, r in re.findall(r'^\s*#role\s+([^:\n]+):\s*(.+)$', reply or '', re.M)}}
-        return self.question
 
     @property
     def question_text(self):
@@ -158,30 +143,6 @@ class Screenplay:
                 'act_count': self.act_count, 'acts': [act(a) for a in self.acts]}
 
     # ----------------------------------------------------------------- the threads
-    MAX_THREADS = 12
-
-    def add_thread(self, kind, who, what, scene):
-        """Something the play has planted: a thing found, or a piece of someone's past told."""
-        what = ' '.join(str(what).split()).strip().rstrip('.')
-        if what and not any(t['kind'] == kind and t['what'].lower() == what.lower() for t in self.threads):
-            self.threads.append({'kind': kind, 'who': who, 'what': what, 'scene': scene})
-            del self.threads[:-self.MAX_THREADS]
-
-    def thread_note(self):
-        """The threads as a note for whoever plans an act. (A play raised a hospital, a steering
-        wheel in fog, a ticket with a name, toys in a hut and a cave, and picked none of them up;
-        the memories the two told each other were exchanged and never set side by side.)"""
-        if not self.threads:
-            return ''
-        found = [t for t in self.threads if t['kind'] == 'found']
-        told = [t for t in self.threads if t['kind'] == 'told']
-        lines = ["What the play has planted so far, and not yet used:"]
-        lines += [f"- found: {t['what']} ({t['who']}, in '{t['scene']}')" for t in found]
-        lines += [f"- told by {t['who']}: \"{t['what']}\" (in '{t['scene']}')" for t in told]
-        lines.append("Pick up at least two: a found thing used, questioned or compared; pieces of the past set beside each other "
-                     "so that they meet (two memories that fit, or that cannot both be true). Picking up is not explaining: "
-                     + ("what these people make of it is theirs." if self.standing else "the open question stays open."))
-        return '\n'.join(lines)
 
     # ----------------------------------------------------------------- the clues
     # ----------------------------------------------------------------- what lies behind the play
@@ -191,108 +152,7 @@ class Screenplay:
     # knows one is told it privately; nobody else is told. (Nothing was settled behind the clues:
     # seven piled up in one play with no meaning between them, and in another a father and a
     # daughter gave opposite terms of the same bargain.)
-    def set_facts(self, reply, names):
-        """Read '#fact <sentence> | known to: <names or nobody> | open: yes/no' lines. names: who
-        may know one (cast and owners); other names are dropped. Three at most."""
-        by_lower = {n.lower(): n for n in names}
-        facts = []
-        for line in re.findall(r'^\s*#fact\s+(.+?)\s*$', reply or '', re.M):
-            fields = [f.strip() for f in line.split('|')]
-            text = fields[0].strip(' "')
-            if not text:
-                continue
-            known, is_open = [], False
-            for f in fields[1:]:
-                key, _, value = f.partition(':')
-                if key.strip().lower().startswith('known'):
-                    known = [by_lower[n.strip().lower()] for n in re.split(r',|\band\b', value) if n.strip().lower() in by_lower]
-                elif key.strip().lower() == 'open':
-                    is_open = value.strip().lower().startswith('y')
-            facts.append({'text': text, 'known_to': known, 'open': is_open, **self.span(fields)})
-        self.facts = facts[:4 if self.standing else 3]
-        return self.facts
-
-    def span(self, fields):
-        """When a matter is put, read from 'from act 1 | by act 2': {'span': (1, 2)}. The director sets it,
-        once, before the play (director.BEHIND), and nobody else says when: each planning prompt used to
-        say it in its own way, hold this for a later scene in one and bring it to a head in the next. Which way
-        a matter falls is the characters'. {} in a play without a director; a number left out is the widest."""
-        if not self.standing:
-            return {}
-        number = lambda word, other: next((int(m.group(1)) for f in fields for m in [re.match(rf'{word} act\D*(\d+)', f.strip().lower())] if m), other)
-        last = max(1, self.act_count)
-        by = min(max(number('by', last), 1), last)
-        return {'span': (min(max(number('from', 1), 1), by), by)}
 
     def matter(self, f, pasts=True):
         """A fact or a past, named as a matter to be put. pasts=False: that it is someone's past, not what it was."""
         return (f"{f['of']}'s own past" + (f": {f['text']}" if pasts else '')) if f.get('of') else f['text']
-
-    MATTERS = (('Not yet', "it may show as a trace or a silence; no scene turns on it"),
-               ('Open', "a scene may be about it; it need not be settled"),
-               ('Due in this act', "one scene puts it squarely, and it falls one way or the other: found out or missed, told or refused for good. Nothing says which"),
-               ('Fallen', "it is past; the play goes on from it"))
-
-    def matters_note(self, pasts=True):
-        """For whoever writes the act in hand or its scenes: which matters may be put now. '' when none has a span."""
-        act = self.act.number if self.act else 1
-        rows = {name: [] for name, _ in self.MATTERS}
-        for f in (f for f in self.facts if f.get('span')):
-            at = 'Fallen' if f.get('fallen') else 'Not yet' if act < f['span'][0] else 'Due in this act' if act >= f['span'][1] else 'Open'
-            rows[at].append(self.matter(f, pasts) + (f" ({f['fallen']})" if f.get('fallen') else ''))
-        if not any(rows.values()):
-            return ''
-        if act > self.act_count:   # the closing act puts nothing
-            left = [r for name in ('Not yet', 'Open', 'Due in this act') for r in rows[name]]
-            return ("How the play's matters stand at its end (the director's; no character knows of this list):\n"
-                    + '\n'.join([f'- fallen: {r}' for r in rows['Fallen']] + [f'- never settled, and it may stay so: {r}' for r in left]))
-        return ("When each matter is put (the director's; no character knows of this list):\n"
-                + '\n'.join(f"{name} ({what}):\n" + ('\n'.join('- ' + r for r in rows[name]) or '- nothing') for name, what in self.MATTERS if rows[name] or name != 'Fallen')
-                + "\nIf the people bring one out early, it is out: go on from there.")
-
-    def set_past(self, reply, name):
-        """Read '#past <name> | <sentence>' for one person and keep it among the facts, known to
-        that person alone ('of': whose past it is). Returns the sentence, '' when there is none."""
-        for who, text in re.findall(r'^\s*#past\s+([^|\n]+?)\s*\|\s*(.+?)\s*$', reply or '', re.M):
-            fields = [f.strip() for f in text.split('|')]
-            text = fields[0].strip(' "')
-            if who.strip().lower() == name.lower() and text and text.lower().rstrip('.') not in ('none', 'nothing', 'n/a', '-'):
-                self.facts = [f for f in self.facts if f.get('of') != name] + [{'text': text, 'known_to': [name], 'open': False, 'of': name, **self.span(fields)}]
-                return text
-        return ''
-
-    def facts_note(self, pasts=False):
-        """The facts, for the director's own calls (the act as performed, a scene's set-up): never
-        for an actor's prompt or a character's own plan. pasts: with each person's own past, for
-        the calls that say how a person changes or what they keep back. Whoever writes the scenes
-        is not given them: a past is its owner's to tell or keep. (Given Joe's, the planner wrote
-        'use the story of the two rattling fans' into his goal in four scenes and then into
-        Samantha's; it was told three times as if new.)"""
-        facts = [f for f in self.facts if pasts or not f.get('of')]
-        if not facts:
-            return ''
-        return ("What lies behind this play (the director's own; no character knows any of it except as marked, and "
-                "none of it says what anyone will do):\n"
-                + '\n'.join(f"- {f['text']} [{(f['of'] + chr(39) + 's own past; ') if f.get('of') else ''}known to: {', '.join(f['known_to']) or 'nobody'}"
-                             + ('; behind the open question: not revealed in this episode' if f['open'] else '') + ']' for f in facts)
-                + "\nA scene may bring a character nearer to one of these, or show a trace of it; a character acts on one only if it knows it."
-                + ("\nThese are there to be found in this performance, from the things and people that show them, a part at a time. No scene has anyone tell all of it, and no character knows any of it before a thing or a person has shown it." if self.standing else ''))
-
-    def clue_note(self, now=None):
-        """The clues and where each is, for whoever writes a plan. now(clue): where it is at this
-        point of the play in a few words ('held by Samantha'), or '' when it lies where it was
-        placed. (Each was given as lying where it was planted for the whole play: a set-up laid
-        the wristwatch at the spring again while Samantha held it.)"""
-        seen = ('' if not self.marks else "To be seen on a person by anyone who looks, and by themselves, with nothing to say how it came:\n"
-                + '\n'.join(f"- on {m['who']}: {m['looks']}: {m['touches']}" for m in self.marks))
-        if not self.clues:
-            return seen
-        def where(c):
-            moved = now(c) if now else ''
-            return moved or f"at {c['place']}" + (', not yet found' if c.get('hidden') else '')
-        return ("Things that are really there to be found, where each is now, and what each touches on:\n"
-                + '\n'.join(f"- {c['thing']}, {where(c)}: {c['touches']}" for c in self.clues)
-                + "\nA scene may lead a character to one and turn on its being found. "
-                + ("Each shows a part of what is so and none shows all of it; nothing else is hidden in this world." if self.standing
-                   else "None of them answers the open question; nothing else is hidden in this world.")
-                + (f'\n{seen}' if seen else ''))

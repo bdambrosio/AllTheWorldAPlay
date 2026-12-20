@@ -1,19 +1,24 @@
 """What the engine is told of a play above the level of a scene, and who tells it.
 
-The engine asks a Planner three things and knows nothing else of how a play is planned:
+The engine asks a Planner these things and knows nothing else of how a play is planned:
 
   opening()               what is settled before the play: an Opening
   act(number, standing)   one act, just before it is played, written from where the play stands
                           (sim/standing.py): the dict Context.validate_narrative_act describes
-  brief(scene)            what the scene planner is told of why a scene is there; '' for nothing
+  brief(scene)            what the stage manager of a scene is told of why it is there; '' for nothing
+  answer(scene, why, standing)   a scene of the act in hand cannot be played as written (the stage manager's
+                          word, Context.plan_scene): keep it, write it again, or drop it. Asked once a scene
+
+An act settles each of its scenes: the cast, the place, the hour, the kind, the title, what it is to settle, each
+goal, and what it does for the play's longer matters. Nothing below the planner writes any of these again.
 
 How a planner comes to these is its own. What it keeps for itself (a play book's confrontations, say)
 goes in Opening.book, which the engine stores and shows in the Director's Chair and never reads: the
 form of a play book can change without the engine, or the view of it, changing.
 
-The planner of a play is named by its file (W.planner = 'house') or by ATWAP_PLANNER. 'house' is the
-director, the framework of an act and the playwright (sim/house_planner.py); 'book' writes a play book first
-(sim/book_planner.py). With neither given, 'book'.
+The planner of a play is the play book planner (sim/book_planner.py): the whole play is thought out as a book
+before it opens. A play file may name another by W.planner, or ATWAP_PLANNER may; 'book' is the only one there is.
+(The house planner, a director, a framework for each act and a playwright, was taken out on 2026-12-19.)
 """
 from __future__ import annotations
 
@@ -24,7 +29,7 @@ from datetime import datetime
 
 from sim.trace import trace
 
-PLANNERS = {'house': ('sim.house_planner', 'HousePlanner'), 'book': ('sim.book_planner', 'BookPlanner')}
+PLANNERS = {'book': ('sim.book_planner', 'BookPlanner')}
 
 
 @dataclass
@@ -58,6 +63,16 @@ class Planner:
         raise NotImplementedError
 
     def brief(self, scene) -> str:
+        return ''
+
+    async def answer(self, scene, why, standing):
+        """The stage manager says this scene cannot be played as written, and why. None: it is played as written;
+        'drop': it is not played; or the scene written again, in the form act() gives a scene."""
+        return None
+
+    def threads_note(self, scene) -> str:
+        """What the scene does for each longer matter of the play that it touches, for whoever writes its
+        outcomes and arranges its beats; '' where the planner follows no such matters."""
         return ''
 
 

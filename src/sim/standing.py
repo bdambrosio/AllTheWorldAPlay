@@ -4,8 +4,8 @@ Gathered from the engine's own records at the moment it is asked for; nothing is
 called. Each part is a field, so that a planner may use what it needs; text() is the whole as a prompt reads it.
 
 (The next act used to be written from the act's scene wrap-ups alone: the last four physical results of each
-scene, the last four scenes of an act, and the same words given twice. The house planner still reads that,
-as `left` and Screenplay.so_far. Then it was written from each scene's outcomes, five or so to a scene: a lie
+scene, the last four scenes of an act, and the same words given twice.
+Then it was written from each scene's outcomes, five or so to a scene: a lie
 told in one scene and shown up in the next was in neither list, and no act took it up, 2026-12-17.)
 """
 from __future__ import annotations

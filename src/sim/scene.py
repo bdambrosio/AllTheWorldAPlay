@@ -147,13 +147,13 @@ What the scene is to settle: {{$ending}}
 The matters, as outcomes:
 {{$outcomes}}
 What each is after: {{$goals}}
-The proposals:
+{{$threads}}The proposals:
 {{$proposals}}
 
 Write three to six beats, in the order they are to be played. A beat is one thing one character sets out to do; whoever it is put to answers it as they will.
 - Take a proposal as it stands wherever you can: give its number as "from" and leave "name", "what" and "done_when" empty.
 - Two beats never go after the same thing. Where two proposals ask for, offer or do the same thing (in the same words or in others, by the same character or by both), keep one and drop the other. A proposal that is a later stage of the same demand ("ask", then "press", then "hold to it") is the same thing.
-- Each 'happens' outcome is a matter to be settled, and needs a beat that puts it: someone asks for it, offers it, shows it or does the thing it turns on. In a shared job, a lull or play nobody is pressed for it. If no proposal does, write a new beat for the character who most wants it settled: "from" is null, and it is written from what that character wants and knows, never from what another keeps back. No beat says which way the matter falls, or what the one it is put to answers or does.
+- A 'happens' outcome is put by whoever is after it: a beat in which someone asks for it, offers it, shows it or does the thing it turns on. Where a proposal does that, keep it. Where none does, add a beat only for a character whose own aim, under 'What each is after', is to have that matter settled: "from" is null, and it is written from what that character wants and knows, never from what another keeps back. Where nobody in the scene is after it, add none: it comes up or not as the scene goes. In a shared job, a lull or play nobody is pressed for it. No beat has a character raise what they are not after, says which way a matter falls, or says what the one it is put to answers or does.
 - Keep the beats that are a character's own business and ask nothing of anyone else (work in hand, a joke, something offered, shown or told): the people are seen in those. A scene is not only its ending.
 - Order: what a later beat needs comes before it; the beats that bring about the ending come late; a beat that takes anyone away from this place is the last of all. Every character who proposed has a beat, and none has more than two running.
 - "done_when": something the character can bring about alone, or that either answer from the one it is put to satisfies (told, or refused). Never one that waits for someone else to give in.
@@ -211,6 +211,11 @@ class Owner:
         self.outcomes = [{'kind': o['kind'], 'text': str(o['text']).strip(), 'state': 'open', 'turn': None, 'by': ''} for o in rows]
         trace.event('sheet', outcomes=[{'kind': o['kind'], 'text': o['text']} for o in self.outcomes])
         return True
+
+    def _threads_note(self):
+        """What the scene does for each longer matter of the play it touches, as its planner gave it ('' when none did)."""
+        plans = getattr(self.context, 'plans', None)
+        return plans.threads_note(self.scene) if plans is not None else ''
 
     @property
     def active(self):
@@ -289,7 +294,7 @@ class Owner:
         kind = str(scene.get('kind') or '').strip()
         reply = context.llm.ask({'title': scene.get('scene_title', ''), 'place': scene.get('location', ''), 'kind': f' (a {kind})' if kind else '',
                                  'setup': scene.get('pre_narrative', ''), 'ending': scene.get('post_narrative', ''), 'outcomes': outcomes,
-                                 'goals': goals or 'not given', 'proposals': '\n'.join(lines)},
+                                 'goals': goals or 'not given', 'proposals': '\n'.join(lines), 'threads': self._threads_note()},
                                 [UserMessage(content=BEATS)], tag='scene.beats', temp=0.2, stops=['</end>'], max_tokens=700)
         found = json_reply.parse(reply) if reply else None
         rows = found.get('beats') if isinstance(found, dict) else None

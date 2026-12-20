@@ -2787,6 +2787,7 @@ End your response with:
 - One thing the turn does to the other person, and how hard. Pressing, easing, giving some ground and letting it go are all open.
 - What {name} steers clear of or will not yield. The performer does not know {name}'s secrets. If this turn tells one, the first answer says plainly what is told; otherwise the performer must not learn it from you: name only the subject, as someone who had merely noticed {name} avoiding it would ("last night", "family").
 - What is in {name}'s mind or before {name}'s eyes that could come into it: something {name} has seen, knows about or cares for.
+- What the turn needs of what is so is given with it, exactly: who is spoken of, by name; an hour; what was agreed, done or left undone. The performer has heard only the talk, and makes up whatever it needs and was not given.
 - No wording: no phrase to be spoken.
 
 """
@@ -2828,7 +2829,10 @@ Reply with the words {name} says and nothing else."""
         to = to or from_actor
         body = getattr(self, 'body', None)
         voice = self.speech_stylizer.voice_line() if getattr(self, 'speech_stylizer', None) is not None else ''
-        now = ' '.join(filter(None, [stage.plain(self.context, self.look_percept or ''), f'Your body: {body.summary()}.' if body is not None else '']))
+        # the day and the hour are before everyone's eyes: a performer who was not told them made up its own
+        # ('I ate at nine', said at 19:49; and the next lines were built on a supper nobody had eaten)
+        when = f"It is {self.context.simulation_time:%A}, {stage.clock(self.context)}."
+        now = ' '.join(filter(None, [when, stage.plain(self.context, self.look_percept or ''), f'Your body: {body.summary()}.' if body is not None else '']))
         prompt = self.SAY.format(name=self.name, who=(getattr(self, 'original_character', None) or self.character).strip() + (f'\nHow you speak: {voice}.' if voice else ''),
                                  now=now or 'as the talk shows', talk='\n'.join((self.context.talk_heard(self) or '').splitlines()[-12:]) or 'Nothing yet.',
                                  said=f'{from_actor.name}: {message}', to=to.name, do=do, hold=field('<hold>') or 'nothing', mind=field('<mind>') or 'nothing in particular',

@@ -29,29 +29,12 @@ class Part:
         self.name = f'the owner of {place}'
 
 
-def uncast_parts(context):
-    """[(place id, Part)] for the owned places nobody has been cast at."""
-    return [(rid, res.props['owner']) for rid, res in world.listed(context)
-            if isinstance(res.props.get('owner'), Part)]
-
-
 SAME_PLACE = world.SAME_PLACE
 GAZETTEER_PLACES = 14     # places listed for the playwright, nearest first
 
 # One wording of the scene 'location' field and of the continuity rule, for every prompt that
 # writes scenes (character act plans, the integrated act, a replanned scene).
-LOCATION_FIELD = ('"location": string, // a place named under Places (e.g. its exact name), '
-                  'or "same" to stay where the previous scene ended\n'
-                  ' "when": "same" | "dawn" | "morning" | "midday" | "afternoon" | "dusk" | "night", // "same": it follows straight on '
-                  'from the scene before. Name a part of the day only when what happens in the scene depends on it (a night watch, '
-                  'a dawn departure): the play then moves on to the next such time\n'
-                  ' "tempo": "calm" | "tense" | "urgent", // urgent: danger or a deadline is on them now, and nobody has time for talk\n'
-                  ' "kind": "confrontation" | "shared job" | "lull" | "confession" | "play", // confrontation: one presses, the other resists. '
-                  'shared job: something has to be done with the hands, and the talk goes on beside it. lull: the pressure is off; they rest, eat, '
-                  'look about, talk of what is not urgent. confession: one tells what they have kept back, or comes near it. play: a game, a joke, a dare')
-# What every writer of scenes is held to, and, for one whose scenes go by "when", what is said of the hours.
-_HOURS = ("""Scenes within an act are continuous: each starts where the previous one ended, and when it ended unless its "when" names a later part of the day.""", """A scene's title, set-up and ending must fit its "when": a scene called a night watch has "when": "night". When a scene moves the play on, hours pass off stage and the cast is taken to have eaten, drunk and rested as it could: do not spend the scene on that. Move the play on at most once within an act; the clock times you write are not used for this.
-A jump to a distant place belongs at the start of an act.""")
+# What every writer of scenes is held to.
 _PLACED = """Set a scene where its action can happen: Places lists the places of this world, how far each is, and what the world has rules for there.
 Give a scene a different location only when the action must move there; the cast then walks, which takes the time shown."""
 _PLAYED = """A scene's set-up and ending do not say what becomes of bodies (someone fed, watered, rested, hurt), nor how a danger ends: the world settles that when the scene is played. What a scene needs done physically for its ending to make sense (a drink taken, a thing handed over, a paper signed) is so only if a character does it in that scene.
@@ -64,7 +47,6 @@ A thing a scene needs that nobody has yet is there only if someone makes or gets
 Trust, forgiveness, love or an alliance is never an ending merely declared ("says she trusts him"). It is shown by what it costs: telling something that exposes the teller, giving up a position held until now, or letting go of a way out (staying when one could leave, letting the other lead or keep the watch). A thing handed over counts only when it is a thing the world holds.
 What a scene settles goes by its kind. A confrontation: a matter between them, granted or refused. A confession: whether a thing is told. A shared job, a lull, play: what they come to know of each other, or get done together; there is nothing in it to win, and nobody is pressed to an answer.
 A matter that is due is not put off ("later", "tomorrow", "on the road"): what a character will not give is refused there, and the next scene goes on from the refusal, not back to the question."""
-SCENE_RULES = '\n'.join([_HOURS[0], _PLACED, _HOURS[1], _PLAYED])
 SCENE_RULES_BY_CLOCK = f'{_PLACED}\n{_PLAYED}'   # for one whose scenes go by the clock (sim/book_planner.py)
 
 
@@ -203,33 +185,6 @@ PART_WORDS = (('night', r'night|midnight|dark'), ('dusk', r'dusk|evening|sunset|
               ('midday', r'midday|noon'), ('afternoon', r'afternoon'), ('morning', r'morning'))
 
 
-def next_day(when):
-    """Whether a scene's 'when' asks for tomorrow ('next morning')."""
-    return bool(re.search(r'\b(next|tomorrow|following)\b', str(when or '').lower()))
-
-
-def part_named(when):
-    """The part of the day a scene's 'when' names ('night', 'next morning', 'at dusk'), or None
-    for 'same', nothing, or words that name none."""
-    text = str(when or '').strip().lower()
-    return next((part for part, words in PART_WORDS if re.search(rf'\b({words})\b', text)), None)
-
-
-def next_time(now, when):
-    """When the play moves on to for a scene that needs `when`: the next time it is that part of
-    the day, or None when it already is (or `when` names none). Never back, and 'next morning'
-    said in the morning is tomorrow's."""
-    part = part_named(when)
-    again = next_day(when)
-    if part is None or (part == part_of(now) and not again):
-        return None
-    hour, minute = PART_BEGINS[part]
-    then = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
-    if then <= now or again:
-        then += survival.timedelta(days=1)
-    return then
-
-
 _direction = world.bearing
 resolve = world.resolve          # (position, name) of the place a scene location names, or None
 places_named = world.named_in    # the ids of the places a text names
@@ -257,6 +212,31 @@ def scene_place(context, location, characters):
     return xy, place or where(context, xy).removeprefix('at ')
 
 
+def walk_to_scene(context, scene, characters):
+    """The minutes the longest walk to the scene's place takes, from where its cast now stands: nobody is moved."""
+    if not characters:
+        return 0.0
+    xy, _ = scene_place(context, scene.get('location'), characters)
+    return max((world.walk(context, here(c), xy)[0] for c in characters if not remote(c) and not world.on_the_spot(context, here(c), xy)), default=0.0)
+
+
+def walks(context):
+    """For whoever writes an act: how long the walk is between each two of the listed places that are more than a few
+    minutes apart. '' where all are close. (The act's writer had each place's distance from the cast as it then stood,
+    and nothing between places: two walks of fifty minutes were found out only when the scenes were played.)"""
+    cast = [c for c in context.actors if world.on(c)]
+    cast = [c for c in cast if not remote(c)] or cast
+    if not cast:
+        return ''
+    places = [(rid, res) for _, rid, res in _listed(context, cast, here)]
+    rows = []
+    for i, (a, ra) in enumerate(places):
+        far = [f'{b} {round(m)} min' for b, rb in places[i + 1:] if (m := world.walk(context, ra.xy, rb.xy)[0]) >= 3]
+        if far:
+            rows.append(f"- {a} to: " + ', '.join(far))
+    return ('Walking between places, either way:\n' + '\n'.join(rows)) if rows else ''
+
+
 def set_scene(context, scene, characters, opens_act):
     """Bring the scene's cast together at the scene's place and return the line that says so
     ('' when nobody moves). A scene continues the one before it: unless its location names
@@ -272,7 +252,7 @@ def set_scene(context, scene, characters, opens_act):
     named = world.place(context, place) is not None
     scene['place'] = place
     context.previous_scene = {'cast': tuple(c.name for c in characters), 'xy': xy}
-    movers, longest, ride = [], 0.0, None
+    movers, longest, ride, parties = [], 0.0, None, {}
     for character in characters:
         if remote(character):
             # in the scene by voice, from where they are: and indoors there (Novak on Earth was
@@ -291,7 +271,10 @@ def set_scene(context, scene, characters, opens_act):
                 character.body.sheltered = world.sheltered(context, xy)
         else:
             ride = ride or world.conveyance(context, here(character), xy)
-            longest = max(longest, survival.travel(character, xy, advance_clock=False))
+            came_from = where(context, here(character))
+            took = survival.travel(character, xy, advance_clock=False)
+            longest = max(longest, took)
+            parties.setdefault(came_from, []).append((character.name, took))
         movers.append((character.name, 0))
     if not movers:
         return ''
@@ -302,11 +285,34 @@ def set_scene(context, scene, characters, opens_act):
         context.simulation_time += survival.timedelta(minutes=longest)
         if ride is not None:
             world.bring(context, ride, xy)
-        line = (f"{names} {ride.by if ride is not None else 'walk'}{'s' if len(movers) == 1 else ''} to {scene['place']}"
-                + (f' in {ride.id}' if ride is not None else '') + (f" ({round(longest)} min)." if round(longest) >= 1 else '.'))
+        # those who set out from one place come together; those from different places each come their own way,
+        # the nearest first. (One line, 'Hu and Ding walk to HuDingApartment (13 min)', had a wife who was at
+        # home laying the table remember walking home beside the husband she was waiting for.)
+        told = []
+        for came_from, party in sorted(parties.items(), key=lambda p: max(m for _, m in p[1])):
+            took, who = max(m for _, m in party), ' and '.join(n for n, _ in party)
+            told.append(f"{who} {ride.by if ride is not None else 'walk'}{'s' if len(party) == 1 else ''} to {scene['place']}"
+                        + (f' in {ride.id}' if ride is not None else '') + (f" from {came_from.removeprefix('at ')}" if len(parties) > 1 and came_from else '')   # world.where says 'at Well5'
+                        + (f" ({round(took)} min)." if round(took) >= 1 else '.'))
+        line = ' '.join(told)
     trace.event('scene_place', place=scene['place'], movers=[n for n, _ in movers], walked=not opens_act,
                 minutes=round(longest, 1), at=list(xy))
     return line
+
+
+def _listed(context, cast, here):
+    """The places a writer of scenes is shown: [(distance from the nearest of the cast, id, place)], nearest first."""
+    places = sorted(((min(world.span(context, here(c), res.xy) for c in cast), rid, res)
+                     for rid, res in world.listed(context)), key=lambda p: p[:2])
+    # where each clue lies is always listed: the playwright was told the knife was at Fallen_Branch3, had only
+    # Fallen_Branch7 among its places, set the scene there, and the knife was then struck from it (lost-20261215-190121)
+    clued = {c.get('place') for c in getattr(getattr(context, 'screenplay', None), 'clues', None) or []}
+    listed, kinds = [], set()
+    for d, rid, res in places:
+        if len(listed) < GAZETTEER_PLACES or res.kind not in kinds or rid in clued:
+            listed.append((d, rid, res))
+            kinds.add(res.kind)
+    return listed
 
 
 def gazetteer(context, opens=None):
@@ -321,16 +327,7 @@ def gazetteer(context, opens=None):
         return ''
     lines = [] if opens else ['Where the cast is: ' + '; '.join(f'{c.name} {remote(c) or where(context, here(c))}' for c in cast) + '.']
     cast = [c for c in cast if not remote(c)] or cast   # places are reckoned from those who can walk to them
-    places = sorted(((min(world.span(context, here(c), res.xy) for c in cast), rid, res)
-                     for rid, res in world.listed(context)), key=lambda p: p[:2])
-    # where each clue lies is always listed: the playwright was told the knife was at Fallen_Branch3, had only
-    # Fallen_Branch7 among its places, set the scene there, and the knife was then struck from it (lost-20261215-190121)
-    clued = {c.get('place') for c in getattr(getattr(context, 'screenplay', None), 'clues', None) or []}
-    listed, kinds = [], set()
-    for d, rid, res in places:
-        if len(listed) < GAZETTEER_PLACES or res.kind not in kinds or rid in clued:
-            listed.append((d, rid, res))
-            kinds.add(res.kind)
+    listed = _listed(context, cast, here)
     for d, rid, res in listed:
         nearest = min(cast, key=lambda c: world.span(context, here(c), res.xy))
         reach = 'here' if world.at_place(context, here(nearest), res) else world.reach_words(context, here(nearest), res.xy, nearest.name)

@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import re
 
-from sim import ablation, ledger, stage, survival, world
+from sim import ablation, chance, ledger, stage, survival, world
 from sim.trace import trace
 from utils import json_reply
 from utils.Messages import UserMessage
@@ -268,7 +268,7 @@ def _draw(context, character, found):
             out.append(e)
             continue
         p = survival.LIKELY.get(_low(e['chance']), 0.5)
-        so = survival._rng.random() < p
+        so = chance.rng('deed').random() < p   # the performance's own dice (sim/chance.py)
         trace.event('chance', character=character.name, likely=_low(e['chance']), p=p, so=so, so_page=str(e.get('so_page') or '')[:200], not_page=str(e.get('not_page') or '')[:200])
         out += [x for x in (e.get('if_so') if so else e.get('if_not')) or [] if isinstance(x, dict) and not x.get('chance')]
         seen.append(' '.join(str(e.get('so_page' if so else 'not_page') or '').split()))
@@ -444,27 +444,20 @@ def resolve_words(context, speaker, words, listener=None, about=None):
 
 
 # ---------------------------------------------------------------------------- a scene's set-up
-# What a scene may have in it: the scene planner writes by this text (Context.plan_scene), and what its
-# scene brings is then put in the world by one event (apply_scene). sim/scene_check.py reads a scene
-# by the same text, offline. (The check had rules the planner was never shown, and found something
-# against 25 of the 27 scenes it was given.)
+# What a scene's set-up may have in it: the stage manager writes by this text (Context.plan_scene), and
+# what its set-up brings is then put in the world by one event (apply_scene).
 SCENE_RULES = """- The set-up is the opening only: where the cast is, what is there, what presses on them. It plays nothing of the scene: what the cast says, decides, finds out, gives, takes or does to one another is theirs to play.
 - The cast is at the scene's place when it opens, brought there by the world, which also tells the time and the way there. The set-up does not say that needs were met on the way unless the world shows them met.
 - What the world holds is where the world has it, and as it has it: a thing lying elsewhere or in another's hands is not here, and a trace or a state of a thing is the doing only of the one the world says did it. Of bodies, their needs and hurts, the set-up says only what the world shows.
 - It may have in it what such a place would ordinarily have (a flat stone by a spring, dust in a hut), and a person may have with them what such a person would ordinarily have for what they have come to do (a student her essay and her bag, a clerk his pen and papers, a traveller a coat). What the world does not hold yet is named as brought in, and is real from then on. Not brought in so: money, food or drink in a world where they are hard come by, and a thing that would settle what the scene or the play is about (a signed contract, a deed to land, a key or a weapon someone lacks, a letter that tells a secret).
 - It may say how a person looks, to the eye, where that lasts through the scene: as the world shows them, as the cast's descriptions have them, or as such a person would ordinarily look for what they have been doing (a writer's inked fingers, a walker's muddy boots). What the world does not show yet is named with who it is of. Not a wound or a hurt, nor a mark that would settle what the scene or the play is about, unless what stands gives it.
-- One of the dangers listed may be upon the cast as the scene opens, at an hour and in a place where this world says it comes. None may where the list is empty. One heard from afar, feared or spoken of is not upon them.
-- {place_rule}
+- A danger is upon the cast only where the world says one is now. One heard from afar, feared or spoken of is not upon them.
 - Nobody is in it who is not listed as in the scene or at its place.
-- What stands is so, whoever knows it: a scene may rest on it and may not have it otherwise. What can be seen of it, on a place or a person, is seen by everyone there; how it came is known only to those named with it, and nobody else knows it or acts on it. The set-up is read out to the audience and to everyone in the scene, so it never puts into words what stands, or what one of them keeps from another, unless everyone in the scene knows it.
-- The title, the ending and the goals rest on what is so as well. A person may want, fear or suspect what is not so, but a goal does not have them show, find or use what is not there."""
-PLACE_NEW = ("The scene is at one place: one listed, or one this world would have inside or beside a listed one (the back room of a listed shop, "
-             "a shed behind a listed hut), which is then named as new and is made.")
-PLACE_LISTED = "The scene is at one place, one of those listed."
+- What stands is so, whoever knows it: a scene may rest on it and may not have it otherwise. What can be seen of it, on a place or a person, is seen by everyone there; how it came is known only to those named with it, and nobody else knows it or acts on it. The set-up is read out to the audience and to everyone in the scene, so it never puts into words what stands, or what one of them keeps from another, unless everyone in the scene knows it."""
 
 
 def scene_rules(context):
-    return SCENE_RULES.format(place_rule=PLACE_NEW if world.makes_places(context) else PLACE_LISTED)
+    return SCENE_RULES
 
 
 def befalls(context, character, threat):
@@ -510,14 +503,8 @@ def world_lines(context):
 
 
 def apply_scene(context, scene, cast, draft):
-    """Put what a scene brings into the world, at its place (inside the scene's 'set' event): the new
-    place, the things, how people look. Returns the names of the things made."""
-    new = draft['new_place']
-    if new:
-        made_place = world.make_place(context, new['name'], new['kind'], new['at'], inside=new['inside'], metres=new['metres'],
-                                      enclosed=new['enclosed'], description=new['description'])
-        if made_place is not None:
-            scene['location'] = made_place.id
+    """Put what a scene's set-up brings into the world, at its place (inside the scene's 'set' event):
+    the things, how people look. Returns the names of the things made."""
     xy, _ = stage.scene_place(context, scene.get('location'), cast)
     made = []
     for b in draft['brings']:

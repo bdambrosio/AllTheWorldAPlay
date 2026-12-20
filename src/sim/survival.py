@@ -1291,9 +1291,9 @@ BODY_NOTE = r'\s*\([^()]*\bis now\b[^()]*\)'   # '(Joe is now thirsty; ...)': fo
 
 
 # A danger, in one place (docs/dangers-design.md). The world file says in sentences what threatens
-# people there. One comes on because the play brings it: a scene's set-up has it upon the cast
-# (its planner says what, Context.plan_scene; stage_hazard starts it) or the director brings it on
-# (director_danger), never more than one in an act. It is then a state of the stage, in words. A
+# people there. One comes on because the play brings it: the play book has it come from outside
+# (sim/outside.py) or the dice bring it on (director_danger), never more than one in an act. (Two
+# owners still: to be made one.) It is then a state of the stage, in words. A
 # deed against it is ruled like any deed, put to chance on the world's odds (sim/resolver.py); it
 # ends when a deed ends it (danger_over), when those it is upon are out of its reach, or when its
 # time runs out and the world says what it does (resolver.befalls). It is kept in the ledger
@@ -1346,14 +1346,6 @@ def hazard_spent(context):
 def may_come_on(context):
     """Whether a danger may come on now: none is on the cast, and the play has not had its one."""
     return bool(config(context)) and not getattr(context, 'active_threat', None) and not hazard_spent(context)
-
-
-def stage_hazard(context, scene, cast):
-    """The danger a scene's set-up has upon the cast (scene['danger'], from Context.plan_scene),
-    started with the scene: it threatens the cast, they must answer it, and it strikes or is driven
-    off by the world's rules. (A planned boar was only words: it never acted, and the scene was
-    about a branch.)"""
-    come_on(context, scene.get('danger'), cast)   # in words, as the scene's planner gave it
 
 
 def director_danger(context, cast, scene=None):
