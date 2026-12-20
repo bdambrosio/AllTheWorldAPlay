@@ -28,7 +28,6 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-BOOK_METHOD = HERE.parent / 'sim' / 'book_method.md'
 RUNS = Path.home() / '.local/share/alltheworldaplay/written'
 MODEL = 'claude-opus-5-5'
 PRICE = {'in': 4.00, 'out': 20.00, 'cache_write': 5.00, 'cache_read': 0.20}   # dollars a million tokens, Opus 5.5
@@ -92,7 +91,7 @@ class Model:
         import anthropic
         try:
             with self._client().beta.messages.stream(
-                    model=self.model, max_tokens=32000,
+                    model=self.model, max_tokens=64000,   # reasoning and answer together; a book has taken 31,000 and more
                     thinking={'type': 'adaptive'},
                     output_config={'effort': self.effort},
                     betas=['server-side-fallback-2026-07-01'], fallbacks='default',
@@ -175,7 +174,7 @@ def write_play(play_file, run, model, draws, readers):
     play = ('THE PLAY FILE', kept(run / 'play_file.py', lambda: Path(play_file).read_text()), True)
 
     # 1. the book, drawn more than once
-    method = ('THE METHOD', BOOK_METHOD.read_text(), False)
+    method = ('THE METHOD', P['book_method'], False)
     def draw(n):
         return lambda: kept(run / f'book_{n}.json',
                             lambda: model.ask_json(f'book {n}', [play, method], fill(P['book'], draw=n)))

@@ -30,6 +30,7 @@ main section { scroll-margin-top: 4rem; }
   <button id="play" disabled>Play</button><button id="step" disabled title="One line">Step</button><button id="scene" disabled title="To the end of this scene">Scene</button>
   <select id="pace" title="How fast lines come"><option value="0.5">slow</option><option value="1" selected>as read</option><option value="2.5">fast</option></select>
   <button id="voice" title="Say each spoken line aloud (ElevenLabs)">Voice</button>
+  <button id="book" disabled title="Set what is written so far as a book: a page and a PDF in the run's folder, with its pictures">Book</button>
   <button id="writer" disabled></button>
   <span id="says">Choose a play to have written, or open one already written.</span>
 </header>
@@ -86,7 +87,7 @@ async function poll(first, id) {
   setTimeout(() => poll(false, id), D.standing.written && !s.scenes.length ? 15000 : 2500);
 }
 
-const said = it => it.parts.map(([kind, t]) => kind == 'how' ? `<em class="how">(${curl(t)})</em>` : '“' + curl(t) + '”').join(' ');
+const said = it => it.parts.map(([kind, t]) => kind == 'how' ? `<em class="how">(${curl(t)})</em>` : '“' + curl(t).replace(/“/g, '‘').replace(/”/g, '’') + '”').join(' ');   // a quotation inside a spoken line takes single marks
 function render(it, quiet) {
   const cls = quiet ? '' : ' new';
   if (it.kind == 'speech') return `<p class="line said${cls}"><span class="who">${curl(it.who)}</span>${it.off ? ` <em class="how">(${esc(it.off)})</em>` : ''} ${said(it)}</p>`;
@@ -141,10 +142,11 @@ function buttons() {
   const more = D && (D.scenes[pos.k] && pos.i < D.scenes[pos.k].items.length || D.scenes[pos.k + 1] || (pos.i == 0 && D.scenes[pos.k]));
   $('play').disabled = !D; $('play').textContent = playing ? 'Pause' : 'Play'; $('play').classList.toggle('on', playing);
   $('step').disabled = $('scene').disabled = !more;
+  $('book').disabled = !D || !D.scenes.length;
   const st = D ? D.standing : null;
   $('writer').disabled = !st || st.written;
   $('writer').textContent = !st || st.written ? 'Writer' : st.writing ? 'Stop the writer' : 'Take up the writing';
-  if (st) $('says').textContent = st.says + (st.dollars ? ` $${st.dollars.toFixed(2)} so far.` : '');
+  if (st && Date.now() > noteUntil) $('says').textContent = st.says + (st.dollars ? ` $${st.dollars.toFixed(2)} so far.` : '');
   if (more) document.querySelectorAll('main .wait').forEach(w => w.remove());
 }
 
@@ -229,6 +231,18 @@ $('play').onclick = () => { playing = !playing; if (playing && !timer && !sound)
 $('voice').onclick = () => { voice = !voice; $('voice').classList.toggle('on', voice); if (!voice && sound) { hush(); if (playing) tick(); } };
 $('step').onclick = () => { playing = false; clearTimeout(timer); timer = null; hush(); show(false); buttons(); };
 $('scene').onclick = () => { playing = false; clearTimeout(timer); timer = null; hush(); let it = show(false); while (it && D.scenes[pos.k] && pos.i < D.scenes[pos.k].items.length) it = show(true); localStorage.setItem('at:' + D.run, JSON.stringify(pos)); cards(); buttons(); };
+let noteUntil = 0;   // while a note of our own stands in the bar, the writer's standing does not replace it
+$('book').onclick = async () => {
+  const tab = window.open('', '_blank');   // opened on the click itself, or the browser refuses it
+  if (tab) tab.document.write('<p style="font: 16px Georgia, serif; margin: 3rem">Setting the book…</p>');
+  $('book').disabled = true;
+  const r = await post('/book', {run: D.run});
+  $('book').disabled = false;
+  noteUntil = Date.now() + 30000;
+  if (r.error) { if (tab) tab.close(); $('says').textContent = r.error; return; }
+  if (tab) tab.location = '/book?run=' + encodeURIComponent(D.run);
+  $('says').innerHTML = `The book is in ${esc(r.folder)}: play.html` + (r.pdf ? ` and <a style="color: inherit" target="_blank" href="/book?run=${encodeURIComponent(D.run)}&as=pdf">play.pdf</a>` : ' (no PDF: no Chrome found)');
+};
 $('writer').onclick = async () => {
   const st = D.standing;
   if (st.writing) await post('/stop', {run: D.run});

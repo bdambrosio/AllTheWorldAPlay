@@ -125,7 +125,7 @@ W = context.Context([Hu, Xue, Qiu, Ding],
     server_name=server_name,
    )
 # what kind of play this is, in a sentence: told to the writer of the play book and of each act (sim/book_planner.py kind)
-W.kind_of_play = ("A Broadway comedy of marriage and business: fast and worldly, everyone behaves a little badly and is found out. "
+W.kind_of_play = ("A sophisticated screen comedy of marriage and business: fast, witty and worldly, everyone behaves a little badly and is found out. "
                   "It is Hu's play, and it may end with her on her feet and not with her husband.")
 Hu.add_perceptual_input("You suspect your husband Ding is having an affair with Wang Lili, his student.", mode='internal')
 Hu.add_perceptual_input("Xiaoyu is your best and biggest client. You want to keep him happy.", mode='internal')

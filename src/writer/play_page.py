@@ -20,7 +20,7 @@ and may be mistaken as a person is.
 
 The setting of the book (type, page, PDF) is that of tools/book.py.
 """
-import argparse, html, json, string, sys
+import argparse, base64, html, io, json, re, string, sys
 from datetime import datetime
 from pathlib import Path
 
@@ -39,14 +39,39 @@ def when(iso):
         return iso or ''
 
 
+def picture(run, name, width):
+    """A picture already made for this run (pictures/<name>.png), as a data address the page carries in itself; '' if there is
+    none. Nothing is made here: a book has the pictures its performance had."""
+    file = Path(run) / 'pictures' / f'{name}.png'
+    if not file.exists():
+        return ''
+    try:
+        from PIL import Image
+        img = Image.open(file).convert('RGB')
+        if img.width > width:
+            img = img.resize((width, round(img.height * width / img.width)))
+        data = io.BytesIO()
+        img.save(data, 'JPEG', quality=85)
+        return 'data:image/jpeg;base64,' + base64.b64encode(data.getvalue()).decode()
+    except ImportError:                      # without Pillow the picture goes in as it is, larger
+        return 'data:image/png;base64,' + base64.b64encode(file.read_bytes()).decode()
+
+
+def title_of(run):
+    """'ABetterLife-20261219-...' -> 'A Better Life', as the performance page titles a run."""
+    name = re.sub(r'([a-z])([A-Z])', r'\1 \2', Path(run).name.split('-')[0])
+    return name[:1].upper() + name[1:]
+
+
 def speech(item):
-    said = ' '.join(f'<em class="how">({words(t)})</em>' if kind == 'how' else '“' + words(t) + '”' for kind, t in item['parts'])
+    said = ' '.join(f'<em class="how">({words(t)})</em>' if kind == 'how' else '“' + words(t).replace('“', '‘').replace('”', '’') + '”' for kind, t in item['parts'])
     off = f' <em class="how">({html.escape(item["off"])})</em>' if item['off'] else ''
     return f'<p class="line said"><span class="who">{words(item["who"])}</span>{off} {said}</p>'
 
 
-def chapter(act, scene, count):
+def chapter(act, scene, count, plate=''):
     out = [f'<section class="chapter" id="a{act["number"]}s{scene["number"]}" data-scene="{count}">',
+           f'<figure class="plate"><img alt="" src="{plate}"></figure>' if plate else '',
            f'<p class="count">Chapter {number(count + 1)}</p><h2>{words(string.capwords(scene["title"]) if scene["title"].isupper() else scene["title"])}</h2>']
     if scene['heading']:
         out.append(f'<p class="where">{words(scene["heading"])}</p>')
@@ -59,7 +84,7 @@ def chapter(act, scene, count):
         else:
             out.append(f'<p class="{"where move" if item["kind"] == "heading" else "aside"}">{words(item["text"])}</p>')
         opened = True
-    return '\n'.join(out + ['</section>'])
+    return '\n'.join([o for o in out if o] + ['</section>'])
 
 
 def known(plan):
@@ -122,6 +147,12 @@ main { margin: 0; }
 .card .name { font: 600 16px/1.2 'Noto Serif Display', Georgia, serif; color: var(--accent); }
 .card .state { float: right; font-size: 11px; color: var(--soft); letter-spacing: .04em; }
 .card p { margin: .3rem 0 0; }
+.card img { float: left; width: 3.4rem; height: 3.4rem; border-radius: 50%; object-fit: cover; margin: 0 .6rem .2rem 0; }
+.card::after { content: ''; display: block; clear: both; }
+.people { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.5rem 2.5rem; max-width: 34rem; margin: 0 auto 1in; break-inside: avoid; }
+.people figure { width: 8.5rem; margin: 0; }
+.people img { width: 8.5rem; height: 8.5rem; border-radius: 50%; object-fit: cover; }
+.people figcaption { text-align: center; margin-top: .5rem; font: 600 16px/1.2 'Noto Serif Display', Georgia, serif; color: var(--accent); }
 .tag { display: inline-block; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--soft); border: 1px solid #c9bea9; border-radius: 3px; padding: 0 .3em; margin-right: .35em; vertical-align: 1px; }
 .last { font-style: italic; }
 dialog { width: min(46rem, 92vw); max-height: 86vh; border: 0; border-radius: 8px; padding: 0; background: var(--paper); color: var(--ink); font: 15px/1.5 'Noto Sans', system-ui, sans-serif; box-shadow: 0 8px 40px rgba(0,0,0,.4); }
@@ -145,6 +176,7 @@ const D = JSON.parse(document.getElementById('panels').textContent);
 const esc = t => String(t).replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
 const cast = document.getElementById('cast'), box = document.getElementById('person');
 let at = 0, open = null, tab = 'who';
+const face = name => D.faces[name] ? `<img alt="" src="${D.faces[name]}">` : '';
 const inScene = (name, s) => name in s.wants || name in s.lines;
 const lastSeen = (name, k) => { for (let i = k - 1; i >= 0; i--) if (inScene(name, D.scenes[i])) return D.scenes[i]; return null; };
 const label = s => `Act ${D.acts[s.act].number}, scene ${s.number}`;
@@ -156,8 +188,8 @@ function cards() {
   cast.innerHTML = `<h3>${label(s)}: ${esc(s.title)}</h3><p class="now">${esc([s.place, s.time].filter(Boolean).join(' · '))}</p>` +
     D.people.map(p => {
       const here = inScene(p.name, s), lines = s.lines[p.name] || [];
-      if (!here) { const b = lastSeen(p.name, at); return `<div class="card off" data-name="${esc(p.name)}"><span class="state">not in this scene</span><div class="name">${esc(p.name)}</div><p>${b ? 'Last seen in ' + label(b).toLowerCase() + '.' : 'Not yet seen.'}</p></div>`; }
-      return `<div class="card" data-name="${esc(p.name)}"><span class="state">${lines.length} line${lines.length == 1 ? '' : 's'}</span><div class="name">${esc(p.name)}</div>` +
+      if (!here) { const b = lastSeen(p.name, at); return `<div class="card off" data-name="${esc(p.name)}">${face(p.name)}<span class="state">not in this scene</span><div class="name">${esc(p.name)}</div><p>${b ? 'Last seen in ' + label(b).toLowerCase() + '.' : 'Not yet seen.'}</p></div>`; }
+      return `<div class="card" data-name="${esc(p.name)}">${face(p.name)}<span class="state">${lines.length} line${lines.length == 1 ? '' : 's'}</span><div class="name">${esc(p.name)}</div>` +
         (s.wants[p.name] ? `<p><span class="tag">plan</span>${esc(s.wants[p.name])}</p>` : '') +
         (lines.length ? `<p class="last"><span class="tag">page</span>Last says: “${esc(lines[lines.length - 1])}”</p>` : '') +
         (s.accounts[p.name] ? `<p><span class="tag">own account, at its end</span>${esc(s.accounts[p.name].want || '')}</p>` : '') + '</div>';
@@ -219,11 +251,15 @@ def page(play, title):
            '<p class="house">All the World a Play</p></section>']
     if book.get('question'):
         out.append(f'<section class="epigraph"><p>{words(book["question"])}</p></section>')
+    shown['faces'] = {p['name']: face for p in shown['people'] if (face := picture(play['run'], f'person_{p["name"]}', 256))}
+    if shown['faces']:
+        out.append('<section class="people">' + ''.join(f'<figure><img alt="" src="{face}"><figcaption>{words(name)}</figcaption></figure>'
+                                                        for name, face in shown['faces'].items()) + '</section>')
     count = 0
     for act in play['acts']:
         out.append(f'<section class="part"><p class="count">Act {number(act["number"])}</p><h2>{words(act["title"])}</h2></section>')
         for s in act['scenes']:
-            out.append(chapter(act, s, count))
+            out.append(chapter(act, s, count, picture(play['run'], f'scene_{count + 1}', 1024)))
             count += 1
     out.append('<section class="colophon"><p class="count">Colophon</p><h2>About this book</h2>'
                f'<p><em>{words(title)}</em> was written by one writer, a language model, scene by scene: from a play file that gives the people, their '
@@ -247,7 +283,7 @@ def make(run, title=None, play_file=None, book=None, out=None, say=print):
     folder = Path(out or run)
     folder.mkdir(parents=True, exist_ok=True)
     html_path = (folder / 'play.html').resolve()
-    html_path.write_text(page(play, title or Path(run).name.split('-')[0]))
+    html_path.write_text(page(play, title or title_of(run)))
     pdf = setting.printed(str(html_path), str(html_path.with_suffix('.pdf')))
     say(f'{html_path}')
     say(pdf or 'no PDF: no Chrome found')

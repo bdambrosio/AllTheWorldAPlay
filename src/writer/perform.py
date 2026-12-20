@@ -164,6 +164,13 @@ class Handler(BaseHTTPRequestHandler):
             elif url.path == '/chat':
                 run = run_folder(q.get('run', ''))
                 self.send({'talk': chat.talk(run, q.get('name', '')) if run and '/' not in q.get('name', '/') else []})
+            elif url.path == '/book':                # the book of a run, once made (POST /book makes it)
+                run = run_folder(q.get('run', ''))
+                file = run / ('play.pdf' if q.get('as') == 'pdf' else 'play.html') if run else None
+                if file is not None and file.exists():
+                    self.send(file.read_bytes(), 'application/pdf' if file.suffix == '.pdf' else 'text/html')
+                else:
+                    self.send({'error': 'no book made yet'}, code=404)
             elif url.path == '/picture':
                 run = run_folder(q.get('run', ''))
                 file = None
@@ -189,6 +196,12 @@ class Handler(BaseHTTPRequestHandler):
                 if run is None:
                     raise ValueError('no such run')
                 self.send({'answered': chat.answer(run, body['name'], int(body['k']), int(body['i']), str(body['asked']).strip())})
+            elif self.path == '/book':               # the play as a book, with the pictures this run has: no model call
+                run = run_folder(body.get('run', ''))
+                if run is None:
+                    raise ValueError('no such run')
+                made = play_page.make(run, say=lambda *a: None)
+                self.send({'folder': str(run), 'html': True, 'pdf': bool(made['pdf'])})
             elif self.path == '/stop':
                 proc = writers.get(body.get('run', ''))
                 if proc is not None and proc.poll() is None:

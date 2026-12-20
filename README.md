@@ -20,9 +20,32 @@ One writer's whole plays were good scene by scene and weak in three places, all 
 2. **The play book is drawn twice and readers choose.** A book now says how each hidden thing could come out by someone's choice and what that would cost, and what decision the play puts to each lead. Readers chose a new book over the old engine's book six times out of six.
 3. **The same guidance is carried through every act.** Whole plays made this way were marked 4.1 and 4.5, against 4.0 for the best earlier versions of the same two plays, and the last act became the strongest act.
 
-What is still wrong: four or five turns a play rest on convenience (a letter reaches the right hands, a bell strikes on the hour); about four threads a play are dropped; the first act is the weakest; and a play cannot bring on someone its play file does not cast. Two plays and one writing of each is a small sample. The plays in these comparisons were written by Claude Opus working from the same prompts inside a test harness; the program below puts those prompts behind one command, and as of the 6.0 tag it has been checked without calling the model but has not yet written a play end to end.
+What is still wrong: four or five turns a play rest on convenience (a letter reaches the right hands, a bell strikes on the hour); about four threads a play are dropped; the first act is the weakest; and a play cannot bring on someone its play file does not cast. Two plays and one writing of each is a small sample. The plays in these comparisons were written by Claude Opus working from the same prompts inside a test harness; the program below puts those prompts behind one command, and has since written *Lost* end to end twice.
 
 What this means for the question the project began with, whether simulated people immersed in a situation make choices worth watching: as built here, they did not, and a single writer who holds every part did far better. The play book survives from the earlier work, and so does its rule that a plan says what situation people are thrown into and never which way anything falls.
+
+**Since the 6.0 tag (20 December 2026).** The first play the program wrote, *Lost*, was read by an outside critic and by its author. Some of what people kept back had no reason behind it (a man sat on a page that showed the place was deadly while a woman walked toward it), and the play's own mystery, how the two came there and how they get out, was held by nobody and so never reached the page. Four changes followed:
+
+1. **A hidden thing is of one of two kinds, and the book says which.** *Kept*: someone knows it and does not tell, for a reason of their own that the play file supports, at a price that rises; what a person would simply say, they say. *Unknown to all*: nobody knows it, and it comes to light by what someone chooses to go after, at a risk to themselves.
+2. **What is written is a screenplay**, so a scene may be set anywhere the world of the play file holds.
+3. **A scene is as long as its turn needs**, from under a page to three, and an act has two to five.
+4. **A gesture, phrase or exchange already used is not used again** unless it now goes differently.
+
+The writer also has its own copy of the book method in `src/writer/method.md` and no longer reads the old engine's file.
+
+Tested blind, old method against new, two books of each on five plays of different kinds, two readers a play (marks are the mean of four):
+
+| Play | Kind | Old | New |
+|---|---|---|---|
+| alex | short comedy, one lead | 2.5 | 3.4 |
+| laTerreButeau | realist drama | 3.0 | 3.6 |
+| lost | romance with a mystery | 3.1 | 3.4 |
+| ABetterLife | screen comedy, many leads | 3.5 | 3.5 |
+| bellona | art-house, dreamlike | 3.25 | 3.25 |
+
+A new book was first in nine of ten readings. Two books a side is few: the gap between two draws of one method (4.0 and 2.5 on bellona) is wider than the gap between methods, so the level results and the small gain on lost are within noise. A whole *Lost* written the new way was preferred to the first by four readers of four, in both reading orders: no silence its person would have broken, no repeated scene, the opening's questions answered on the page, and an ending decided by the two leads where the first was decided by a helicopter. The same four found its mystery spent by the end of act one and its last act gentle, and one worn gesture replaced by another.
+
+Not fixed by this: a book still invents a kept secret for a play that gives none (every book of alex, old and new, has one person secretly altering another's application); in most books the main matter could be out in act one and only a deadline holds it; threads are still left without a head.
 
 ### How it is built
 
@@ -30,23 +53,23 @@ Everything asked of the model is in one file, [`src/writer/method.md`](src/write
 
 | Step | What it makes |
 |---|---|
-| The play file | The author's people, their histories and wants, the places, and a sentence on what kind of play it is. Read as text. |
-| The play book, drawn twice | The question; what is hidden, who knows it, and how it could come out by someone's choice; the decision put to each lead; the oppositions; the threads and when each opens, returns and comes to a head. Made by the method in [`src/sim/book_method.md`](src/sim/book_method.md). |
+| The play file | The author's people, their histories and wants, the places, and a sentence on what kind of story it is. Read as text. |
+| The play book, drawn twice | The question; what is hidden, whether it is kept or unknown to all, who knows it, why they keep it, and how it could come out by someone's choice; the decision put to each lead; the oppositions; the threads and when each opens, returns and comes to a head. One call a book, by the book method in `src/writer/method.md`. |
 | Readers choose | Three readers mark the books blind, and one is written. |
-| The plan of an act | Written just before the act, from the book and from what has been written: who knows what, what is open, and three to five scenes, each with what it is to bring to a head and never which way. |
+| The plan of an act | Written just before the act, from the book and from what has been written: who knows what, what is open, and two to five scenes, each with where it is set and what it is to bring to a head and never which way. |
 | The scenes | One call a scene. The writer has the play file, the book, the act's plan and every scene before it, as written. Nothing is summarised. |
 
 There is no simulated world in this version: no map, clock, record of what is so, or character objects. Consistency is carried by the text itself and by each act's note of who knows what.
 
-**Performing one.** [`src/writer/perform.py`](src/writer/perform.py) is a small local server with one page. It has a play file written and plays each scene line by line as soon as it is written, while the writer works on the next; or it plays a run already written. Beside the text a panel for each person follows the scene being played.
+**Performing one.** [`src/writer/perform.py`](src/writer/perform.py) is a small local server with one page. It has a play file written and plays each scene line by line as soon as it is written, while the writer works on the next; or it plays a run already written. Beside the text a panel for each person follows the scene being played. A **Book** button sets the open run as a book (below) and opens it.
 
 - *Pictures.* A portrait of each person and a picture as each scene opens, made by the local picture server from the play's own text (its style line, how it describes the person, the scene's heading and opening description) with no model call. A person's face in a scene picture is not matched to their portrait.
 - *Voice.* A button has each spoken line said aloud by ElevenLabs, and the play waits for it. Each person is given one of the account's voices by one model call when voice is first switched on.
 - *Talking with a person.* Any person can be talked with from outside the play while it runs. It is a call of its own that reads the run folder and writes only its own chat folder: the writer never sees it and does not wait for it. The person knows only what they could know up to the line now on the page, even when the writer is scenes ahead. Tried on nine questions with two blind readers, no answer used anything its person could not have known.
 
-**Reading one.** [`src/writer/play_page.py`](src/writer/play_page.py) sets a written play as one HTML page and a PDF, with no model call: an act is a part, a scene is a chapter, and the text is as written. Beside the text a panel for each person follows the scene being read. It shows two things and labels them apart: from the page, the person's lines in the scene; from the act's plan, what the writer gave them to want there and what the plan says they know as the act opens. The plan is the writer's intent and not a record of the person's mind.
+**Reading one.** [`src/writer/play_page.py`](src/writer/play_page.py) sets a written play as one HTML page and a PDF, with no model call: an act is a part, a scene is a chapter, and the text is as written. If the performance made pictures, the book has a page of the people and a picture at the head of each scene; it makes none itself. Beside the text a panel for each person follows the scene being read. It shows two things and labels them apart: from the page, the person's lines in the scene; from the act's plan, what the writer gave them to want there and what the plan says they know as the act opens. The plan is the writer's intent and not a record of the person's mind.
 
-**Each person's own account.** [`src/writer/accounts.py`](src/writer/accounts.py) asks each person, at the end of every scene they were in, how things stand with them: what is on their mind, what they want, how they stand with each of the others, what they keep back and what they are not sure of. The person is given only what they could know: what the play file says of them, the hidden facts the play book lists them as knowing, what the plans gave them to want, and the text of the scenes they were in. The page shows the accounts in a tab of their own. They are for the reader and are never given to the writer. Tried on nine cases from one play with three blind readers, no account used a hidden fact its person had not been given; the faults were small slips about who said or did what. The program has been checked without calling the model and has not yet run on the API.
+**Each person's own account.** [`src/writer/accounts.py`](src/writer/accounts.py) asks each person, at the end of every scene they were in, how things stand with them: what is on their mind, what they want, how they stand with each of the others, what they keep back and what they are not sure of. The person is given only what they could know: what the play file says of them, the hidden facts the play book lists them as knowing, what the plans gave them to want, and the text of the scenes they were in. The page shows the accounts in a tab of their own. They are for the reader and are never given to the writer. Tried on nine cases from one play with three blind readers, no account used a hidden fact its person had not been given; the faults were small slips about who said or did what. The accounts program has been checked without calling the model and has not yet run on the API.
 
 ### Running it
 
@@ -55,7 +78,7 @@ pip install -r src/requirements.txt
 python src/writer/write_play.py src/plays/ABetterLife.py
 ```
 
-It calls Claude Opus 5.5 on the Anthropic API and needs `ANTHROPIC_API_KEY` (or `CLAUDE_API_KEY`) in the environment or in `~/.config/secrets.env`. A play is about 22 calls, and we expect it to cost five to ten dollars. The run's folder, under `~/.local/share/alltheworldaplay/written/`, holds a copy of the play file, the books, the readers' choice, each act's plan, each scene, `play.txt` and `usage.json` with the cost. A run that stopped is taken up with `--resume <folder>`; `--dry-run` makes no call and writes what the next step would send.
+It calls Claude Opus 5.5 on the Anthropic API and needs `ANTHROPIC_API_KEY` (or `CLAUDE_API_KEY`) in the environment or in `~/.config/secrets.env`. A play is 16 to 19 calls; the two written so far cost $3.77 and $2.59. The run's folder, under `~/.local/share/alltheworldaplay/written/`, holds a copy of the play file, the books, the readers' choice, each act's plan, each scene, `play.txt` and `usage.json` with the cost. A run that stopped is taken up with `--resume <folder>`; `--dry-run` makes no call and writes what the next step would send.
 
 To watch a play as it is written, with pictures, voice and talk, start the server and open the page it names:
 
