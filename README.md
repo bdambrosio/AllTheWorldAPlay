@@ -1,5 +1,56 @@
 ## ImprovAI[^1]: All the World's a Play
 
+### Version 6: one writer (December 2026)
+
+Through version 5 this project divided a play the way a theatre does: a playwright planned, and separate model actors, each knowing only its own part, played every scene turn by turn inside a simulated world. Version 6 drops that. A play is now written by one writer, scene by scene, from a plan of the whole play and from everything written so far.
+
+We did not want this result, and tested it for a day before accepting it. All readings below are blind: readers (Claude Opus, given only the text) did not know which version they were reading, sets were rotated, and marks run from 1 to 5, where 3 is competent, 4 is good and 5 is a professional production.
+
+| What was compared | Result |
+|---|---|
+| An opening scene: the turn-by-turn engine, against one writer given the same plan | 1.5 against 4.4 |
+| The engine with better models for its lines; with its beats or its settling rules taken away; with its dead turns cut out | none above 3.5 |
+| Separate actors, each a strong model with only its own part, with no engine around them | about 3.0; they spend the play's secret in the first scene |
+| A first act of a second play | engine 1.5; one writer 4.25 to 4.5 |
+| A whole play in three acts | engine 1.4 (it stopped in act 3); one writer 4.0 to 4.4 on two different plays |
+
+One writer's whole plays were good scene by scene and weak in three places, all of them in the last act: what was hidden came out by a slip or a lucky arrival, people who had opposed each other all play gave way at once, and what a person knew drifted between acts. Three changes answered that, each tested on whole plays:
+
+1. **The last act's planner is told what a last act owes the play**, and every act's planner first sets down who knows each hidden thing and what is still open. Readers preferred the new ending in 11 of 12 readings of four plays.
+2. **The play book is drawn twice and readers choose.** A book now says how each hidden thing could come out by someone's choice and what that would cost, and what decision the play puts to each lead. Readers chose a new book over the old engine's book six times out of six.
+3. **The same guidance is carried through every act.** Whole plays made this way were marked 4.1 and 4.5, against 4.0 for the best earlier versions of the same two plays, and the last act became the strongest act.
+
+What is still wrong: four or five turns a play rest on convenience (a letter reaches the right hands, a bell strikes on the hour); about four threads a play are dropped; the first act is the weakest; and a play cannot bring on someone its play file does not cast. Two plays and one writing of each is a small sample. The plays in these comparisons were written by Claude Opus working from the same prompts inside a test harness; the program below puts those prompts behind one command, and as of the 6.0 tag it has been checked without calling the model but has not yet written a play end to end.
+
+What this means for the question the project began with, whether simulated people immersed in a situation make choices worth watching: as built here, they did not, and a single writer who holds every part did far better. The play book survives from the earlier work, and so does its rule that a plan says what situation people are thrown into and never which way anything falls.
+
+### How it is built
+
+Everything asked of the model is in one file, [`src/writer/method.md`](src/writer/method.md). The program, [`src/writer/write_play.py`](src/writer/write_play.py), holds only the order of the steps.
+
+| Step | What it makes |
+|---|---|
+| The play file | The author's people, their histories and wants, the places, and a sentence on what kind of play it is. Read as text. |
+| The play book, drawn twice | The question; what is hidden, who knows it, and how it could come out by someone's choice; the decision put to each lead; the oppositions; the threads and when each opens, returns and comes to a head. Made by the method in [`src/sim/book_method.md`](src/sim/book_method.md). |
+| Readers choose | Three readers mark the books blind, and one is written. |
+| The plan of an act | Written just before the act, from the book and from what has been written: who knows what, what is open, and three to five scenes, each with what it is to bring to a head and never which way. |
+| The scenes | One call a scene. The writer has the play file, the book, the act's plan and every scene before it, as written. Nothing is summarised. |
+
+There is no simulated world in this version: no map, clock, record of what is so, or character objects. Consistency is carried by the text itself and by each act's note of who knows what. A written play is text; voices and pictures are not built for it yet.
+
+### Running it
+
+```
+pip install -r src/requirements.txt
+python src/writer/write_play.py src/plays/ABetterLife.py
+```
+
+It calls Claude Opus 5.5 on the Anthropic API and needs `ANTHROPIC_API_KEY` (or `CLAUDE_API_KEY`) in the environment or in `~/.config/secrets.env`. A play is about 22 calls, and we expect it to cost five to ten dollars. The run's folder, under `~/.local/share/alltheworldaplay/written/`, holds the books, the readers' choice, each act's plan, each scene, `play.txt` and `usage.json` with the cost. A run that stopped is taken up with `--resume <folder>`; `--dry-run` makes no call and writes what the next step would send.
+
+### Before version 6
+
+Everything below describes the turn-by-turn engine of versions 1 to 5. Its code is still in `src/sim` and still runs, but it is no longer where the work is going. It is kept here as the record of what was tried.
+
 ### What we think a play is, and what we are trying to find out
 
 A play is not a text. It is people who want things, put where those wants are tested, with an audience watching what they do. The writing that matters most is done before a word of dialogue exists: who these people are, what each holds to and holds dear, what is pressing on them tonight, and when each thing falls due. Given that, the lines are what such people would say.
@@ -33,7 +84,7 @@ This list is what the work so far has taught us to supply. Each item names where
 - **A kind of play.** A comedy of manners and a period drama are judged differently and should be written differently. *The sketch: one sentence, told to the writer of the play book and of each act.*
 - **Lines worth hearing.** The least solved. A particular voice in the sketch helps more than anything we have done downstream.
 
-### How it is built
+### How the engine was built
 
 ```
 sketch  ──►  play book  ──►  act  ──►  scene  ──►  actors' turns  ──►  world  ──►  record
@@ -177,7 +228,7 @@ What is not done:
 - Model calls think before they answer, except the simple mechanical ones. How much that helps has not been measured.
 - The containers and the hosted demo are from the old version.
 
-### Running it
+### Running the engine
 
 The current setup is a local image server, the Python backend and the React UI, with hosted models. It has been run on one machine, mine. Expect to adjust things.
 

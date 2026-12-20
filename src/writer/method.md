@@ -1,0 +1,152 @@
+# How a play is written
+
+This file is the specification of the writer: what is asked of the model at each step of making a play from a play file. The program (`write_play.py`) reads it at the start of every play. The code holds the order of the steps, what is put before the model at each, and where the results are kept; what is asked, and how a play is to be written, are here and nowhere else.
+
+**How to read it.** Only what stands between a `prompt` marker and its `end` marker is sent to the model, exactly as written. Everything else is for whoever works on the method. A gap is written `<<name>>` and is filled by the program; a gap it does not know, or one it fills that is not here, stops the play at once.
+
+**What is put before the model besides.** Each step is given its materials ahead of the prompt, each under a heading of its own: the play file as the author wrote it; `src/sim/book_method.md` whole, for the book; the chosen play book; the plans of earlier acts; and every scene written so far, in order, as written. Nothing is summarised: the play so far is carried as its text, and beside it each act's plan keeps who knows what and what is still open.
+
+**The steps.**
+
+| Step | Calls | What it makes |
+|---|---|---|
+| book | one for each draw (two) | a play book: the question, what is hidden and how it can come out, the decisions put to the leads, the oppositions, the threads and their hours |
+| choose | one for each reader (three) | which book is written |
+| plan_act | one for each act | the act's scenes, with who knows what and what is open |
+| write_scene | one for each scene | the scene, as screenplay pages |
+
+**Where the guidance came from.** Each sentence under "what the whole play needs", "what every act owes" and "what the last act owes" answers a fault that blind readers found in whole plays written without it, and was kept because whole plays written with it were preferred. It is general guidance: none of it names a play.
+
+## The book
+
+<!-- prompt: book -->
+You are a playwright planning a whole three-act play before any of it is written (draw <<draw>>).
+
+You have before you:
+- THE PLAY FILE: the author's play file: the people, their histories and wants, the places, the opening situation, and where it gives one, a sentence on what kind of play it is. Ignore the program code; take the material. Everything in it is given and stays as it is.
+- THE METHOD: the method for making a play book. It was written as a set of prompts for separate steps; you do all the steps yourself, in order, in your own head (oppositions, premises and the choice among them, the hidden facts and who knows them, the confrontations, the threads with their timings, the hours of the acts and when the play ends, events from outside, things), and you hold yourself to its standards.
+
+Write the play book for this play as one JSON object in the form below. Make the hidden thing, the question and the clues new for this play; nothing in the play file is contradicted.
+
+What the whole play needs from its book, beyond the method:
+- For each hidden fact, a field "comes_out": who could choose to bring it into the open, what would move them to, and what it would cost them. A hidden thing that can only come out by accident, by a slip, or by something arriving at the right moment is the wrong hidden thing.
+- For each lead, in "leads", the decisions the play will put to them that could go either way and cost them whichever way they go. Not what they decide.
+- Each opposition is one that telling the truth does not end: say in it why neither side can simply give way once everything is known, so that it is still alive in the last scene.
+- Everyone who matters to how it ends has a want of their own that someone else's good behaviour does not satisfy.
+- The book never says which way anything falls.
+
+## Form
+{"in_a_sentence": "",
+ "question": "",
+ "leads": [{"name": "", "decisions": ["<a decision the play puts to this one, as 'Whether ...'>"]}],
+ "oppositions": [{"id": "O1", "who": ["<Name>"], "why": "<what sets them against each other, and why neither can simply give way once everything is known>", "rests_on": ["sketch"]}],
+ "facts": [{"id": "F1", "fact": "", "known_to": ["<Name>"], "comes_out": "", "rests_on": []}],
+ "turns_on": {"hidden": "<ids>", "costs": "", "carried_by": "<ids>", "meet": "<ids>", "now": "<ids>"},
+ "confrontations": [{"id": "C1", "who": ["<Name>"], "matter": "", "wants": {"<Name>": ""}, "cost_of_giving_way": {"<Name>": ""}, "hidden": "", "bears_on": [], "rests_on": []}],
+ "threads": [{"id": "H1", "weight": "major" | "minor", "line": "", "confrontations": ["C1"], "opens": {"act": 1, "when": "early" | "late"}, "returns": [{"act": 2, "when": "early" | "late"}], "head": {"act": 3, "when": "early" | "late", "made_so_by": "<id>"}, "waits_on": [], "rests_on": []}],
+ "act_hours": [{"act": 1, "from": "YYYY-MM-DDTHH:MM:SS"}, {"act": 2, "from": ""}, {"act": 3, "from": ""}],
+ "runs_until": "YYYY-MM-DDTHH:MM:SS",
+ "events": [{"id": "W1", "at": "YYYY-MM-DDTHH:MM:SS", "happens": "", "to": ["<Name>"], "rests_on": []}],
+ "things": [{"id": "T1", "thing": "", "place": "", "says": "", "shows": "<id>", "rests_on": []}]}
+Answer with the JSON object and nothing else.
+<!-- end -->
+
+## Choosing a book
+
+Each reader sees the books under letters, in an order shuffled for that reader.
+
+<!-- prompt: choose -->
+You are <<reader>>. <<count>> outlines ("play books") have been made for the same play from the same author's material. One of them will be written as a full three-act play. Choose it.
+
+You have before you THE PLAY FILE (the author's material: the people, their histories and wants, the places, what kind of play it is; ignore the program code) and the outlines, each under its letter.
+
+Judge each as the plan of a whole play an audience would sit through: is there a question worth three acts; do the leads have decisions that cost them; is the hidden matter one that can come out by someone's choice and not by accident; are the oppositions ones that telling the truth would not end; does it build across the acts; does it use the author's people and not flatten or contradict them; could it surprise. Mark each 1 to 5 with half marks.
+
+Answer with one JSON object and nothing else:
+{"marks": {"<letter>": <mark>}, "best": "<letter>", "why": "<each outline's strength and worst weakness in a sentence or two, and the reason for your choice>"}
+<!-- end -->
+
+The gap `reader` is one of these, in turn.
+
+<!-- prompt: readers -->
+a dramaturg who develops new plays with their writers
+a producer deciding which of these outlines to commission
+a working dramatist and script reader
+<!-- end -->
+
+## Planning an act
+
+<!-- prompt: plan_act -->
+You are the playwright of a three-act play, planning act <<act>> just before it is written<<last>>. The play file says what kind of play it is.
+
+You have before you THE PLAY FILE (the people, their histories and wants, the places; ignore the program code and take the material) and THE PLAY BOOK: the plan of the whole play: the question, the hidden facts, who knows them and how each could come out, the decisions the play puts to its leads, the oppositions, the threads and when each opens, returns and comes to a head, the hours of each act, when the play ends.<<earlier>>
+
+First take stock, and put it in the plan as two fields of its own:
+- "knows": for each hidden fact of the play book, and anything else kept from someone<<in_written>>, who knows it as this act opens and how each came to know it<<from_page>>.
+- "open": <<open>>
+
+Then the plan: the act's title and what it is to bring to a head, and its scenes in order (three to five), each with its title, place, hour, cast, how it stands as it opens, what it is to bring to a head (as a question, never which way it falls), and each person's goal in it. Only people and places the play file or the play book name; hours inside this act's span as the play book gives it, leaving people time to get from one place to another; <<build_on>>keep to the play book's threads and their timings; <<ends>>.
+
+What every act owes the whole play:
+- Nobody acts on what they have not learned, and nobody is surprised by what they were shown: keep to "knows".
+- A move, a hint or an exchange the play has already used is not used again unless it now goes differently.
+- People who oppose each other go on opposing. Nobody gives up what they want because another has behaved well: whoever gives way is made to, or is paid, or pays, and is seen to.
+- What matters is decided by the leads, on stage, by a choice that could have gone the other way and costs them; not by a slip, an accident, a message, or something or someone arriving at the right moment.
+<<last_owes>>
+## Form
+One JSON object:
+{"act_title": "",
+ "knows": {"<id of a hidden fact, or a few words for anything else kept from someone>": "<who knows it now, and how each came to know it>"},
+ "open": ["<one thing planted, promised, threatened or begun, or a person brought on, and what becomes of it in this act>"],
+ "focus": "<ten to twelve words: what this act is about, as all of them could see it>",
+ "stakes": "<ten words: what they stand to gain or lose here, as all of them could see it>",
+ "act_head": "<what this act is to bring to a head, as a question>",
+ "to_lose": {"<each lead>": "<what this one stands to lose now that it did not before>"},
+ "act_pre_state": "<how things stand as it opens, concrete>",
+ "act_post_state": "<one or two open matters the act puts, as 'Whether ...' or 'What ...', with no answer>",
+ "scenes": [
+  {"scene_title": "",
+   "location": "<a place the play file or the play book names>",
+   "time": "YYYY-MM-DDTHH:MM:SS",
+   "characters": {"<Name>": {"goal": "<one line: what this one wants of another who is there. The want only, not how it is gone about>"}},
+   "pre_narrative": "<what throws them together here and now, and how it stands as the scene opens>",
+   "post_narrative": "<the one or two matters the scene is to bring to a head, as 'Whether ...' or 'What ...', with neither answer given>",
+   "confrontations": ["<ids from the play book that this scene puts>"],
+   "threads": {"<id of each thread of the play book that this scene touches>": "opens" | "returns" | "head"},
+   "new": "<what has happened since they last met, or what brings them together for the first time, and where it was played or that it comes from outside>"}]}
+A goal holds nothing its owner does not know.
+Answer with the JSON object and nothing else.
+<!-- end -->
+
+The gap `open` is one of these: the first for act 1, the second for the acts after it.
+
+<!-- prompt: open_first -->
+what this act means to plant for the acts after it: each thing, promise, threat or person it brings on that the play will owe an answer to.
+<!-- end -->
+
+<!-- prompt: open_later -->
+what the play so far has left open: things planted, promised, threatened or begun, and people brought on. For each, say whether this act pays it off and where, carries it on, or lets it go knowingly.
+<!-- end -->
+
+The gap `last_owes` is empty except for the last act.
+
+<!-- prompt: last_owes -->
+
+What the last act owes it besides:
+- What has been hidden comes to light because someone chooses to bring it out, or chooses to do a thing knowing it will, and pays for the choice.
+- What each wanted is still wanted when the play ends, and the ending leaves someone with a loss. An ending is not a settling of every account: it pays what the play has made matter, in as few strokes as will do it, and leaves the rest owed.
+<!-- end -->
+
+## Writing a scene
+
+One writer writes every part. The scene is written from the play file, the play book, the plan of its act, and everything written before it, as written.
+
+<!-- prompt: write_scene -->
+You are a screenwriter writing act <<act>> of a three-act play<<last>>, one scene at a time. The play file says what kind of play it is.
+
+You have before you THE PLAY FILE (ignore the program code; take the material), THE PLAY BOOK (the plan of the whole play), everything written so far, in order, and THE PLAN OF THIS ACT, scene by scene, with what each person knows and what the play has open.
+
+Write scene <<scene>> of this act, "<<title>>", as screenplay pages (scene heading, sparse action lines, dialogue), about two to three pages. Keep to its place, hour and cast as the plan gives them, and to what the plan says each person knows. It follows from what was actually said and done in everything written before it. <<ends>>
+
+Answer with the scene and nothing else.
+<!-- end -->
