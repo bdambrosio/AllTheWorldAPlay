@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>All the World a Play</title>
+<style>/*LOOK*/
+body { padding-top: 3.2rem; }
+#bar { position: fixed; top: 0; left: 0; right: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .45rem .8rem; background: #26211c; color: #e9e2d4; font: 14px/1.3 'Noto Sans', system-ui, sans-serif; }
+#bar select, #bar button { font: inherit; padding: .25rem .6rem; border-radius: 4px; border: 1px solid #6b6259; background: #3a332c; color: #f3ecdd; cursor: pointer; }
+#bar button:disabled { opacity: .4; cursor: default; }
+#bar button.on { background: #8a3b2e; border-color: #8a3b2e; }
+#bar .sep { width: 1px; height: 1.4rem; background: #6b6259; margin: 0 .2rem; }
+#says { flex: 1; min-width: 12rem; text-align: right; color: #cfc5b2; font-size: 13px; }
+main { min-height: 80vh; padding-bottom: 40vh; }
+main .wait { text-align: center; color: var(--soft); font-style: italic; margin: 2rem auto; max-width: 30rem; background: none; box-shadow: none; padding: 0; }
+main section { scroll-margin-top: 4rem; }
+.line.new, .aside.new, .where.new { animation: come .5s ease-out; }
+@keyframes come { from { opacity: 0; } to { opacity: 1; } }
+@media screen and (min-width: 1150px) { #cast { top: 3rem; height: calc(100vh - 3rem); } }
+.card img { float: left; width: 3.4rem; height: 3.4rem; border-radius: 50%; object-fit: cover; margin: 0 .6rem .2rem 0; }
+.card p { clear: none; }
+.card::after { content: ''; display: block; clear: both; }
+</style></head><body>
+<header id="bar">
+  <select id="plays"></select><button id="write" title="Have this play written, and perform it as it is written">Write and perform</button>
+  <span class="sep"></span>
+  <select id="runs"></select><button id="open">Open</button>
+  <span class="sep"></span>
+  <button id="play" disabled>Play</button><button id="step" disabled title="One line">Step</button><button id="scene" disabled title="To the end of this scene">Scene</button>
+  <select id="pace" title="How fast lines come"><option value="0.5">slow</option><option value="1" selected>as read</option><option value="2.5">fast</option></select>
+  <button id="writer" disabled></button>
+  <span id="says">Choose a play to have written, or open one already written.</span>
+</header>
+<main id="text"></main><aside id="cast"></aside><dialog id="person"></dialog>
+<script>
+const $ = id => document.getElementById(id);
+const esc = t => String(t).replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
+const curl = t => esc(t).replace(/(\w)'(\w)/g, '$1’$2').replace(/"([^"]*)"/g, '“$1”').replace(/(^|[\s(\[—])'/g, '$1‘').replace(/'/g, '’');
+const NUMBERS = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen', 'Twenty'];
+const number = n => NUMBERS[n - 1] || String(n);
+const text = $('text'), cast = $('cast'), box = $('person');
+
+// what the server last said (the run folder as it stands), and where the performance has got to (kept here)
+let D = null, pos = {k: 0, i: 0}, playing = false, timer = null, chapter = null, open = null, tab = 'who', ended = false, chain = 0;
+const nopic = {};   // people for whom no portrait came: not asked for again
+const pic = q => `/picture?run=${encodeURIComponent(D.run)}&${q}`;
+const title = run => run.split('-')[0].replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, c => c.toUpperCase());
+
+async function get(path) { const r = await fetch(path); return r.json(); }
+async function post(path, body) { const r = await fetch(path, {method: 'POST', body: JSON.stringify(body)}); return r.json(); }
+
+async function lists() {
+  const l = await get('/plays');
+  $('plays').innerHTML = l.plays.map(p => `<option>${esc(p)}</option>`).join('');
+  $('runs').innerHTML = l.runs.map(r => `<option>${esc(r)}</option>`).join('') || '<option value="">no runs yet</option>';
+  return l;
+}
+
+function begin(run) {
+  clearTimeout(timer); timer = null;
+  D = {run, scenes: [], acts: [], people: [], standing: {says: ''}};
+  pos = {k: 0, i: 0}; playing = false; chapter = null; ended = false;
+  text.innerHTML = ''; cast.innerHTML = '';
+  history.replaceState(null, '', '?run=' + encodeURIComponent(run));
+  poll(true, ++chain);
+}
+
+async function poll(first, id) {
+  if (!D || id != chain) return;
+  const run = D.run, s = await get(`/state?run=${encodeURIComponent(run)}&have=${D.scenes.length}`);
+  if (!D || D.run != run || id != chain) return;
+  if (s.error) { $('says').textContent = s.error; return; }
+  D.scenes.push(...s.scenes); D.acts = s.acts; D.people = s.people; D.standing = s.standing; D.question = s.question;
+  if (first) {
+    text.innerHTML = `<section class="title"><h1>${curl(title(run))}</h1><p class="house">All the World a Play</p></section>` +
+      (D.question ? `<section class="epigraph"><p>${curl(D.question)}</p></section>` : '');
+    const saved = JSON.parse(localStorage.getItem('at:' + run) || 'null');
+    if (saved) while ((pos.k < saved.k || (pos.k == saved.k && pos.i < saved.i)) && show(true)) ;
+    else { playing = true; }
+    cards();
+  }
+  buttons();
+  if (playing && !timer) tick();
+  setTimeout(() => poll(false, id), D.standing.written && !s.scenes.length ? 15000 : 2500);
+}
+
+const said = it => it.parts.map(([kind, t]) => kind == 'how' ? `<em class="how">(${curl(t)})</em>` : '“' + curl(t) + '”').join(' ');
+function render(it, quiet) {
+  const cls = quiet ? '' : ' new';
+  if (it.kind == 'speech') return `<p class="line said${cls}"><span class="who">${curl(it.who)}</span>${it.off ? ` <em class="how">(${esc(it.off)})</em>` : ''} ${said(it)}</p>`;
+  if (it.kind == 'told') return `<p class="line${chapter.querySelector('.line') ? '' : ' first'}${cls}">${curl(it.text)}</p>`;
+  return `<p class="${it.kind == 'heading' ? 'where move' : 'aside'}${cls}">${curl(it.text)}</p>`;
+}
+
+// the next line onto the page; null when the next has not been written yet
+function show(quiet) {
+  let s = D.scenes[pos.k];
+  if (s && pos.i >= s.items.length) { pos.k++; pos.i = 0; s = D.scenes[pos.k]; }
+  if (!s) return null;
+  if (pos.i == 0) {
+    const act = D.acts[s.act];
+    if (s.number == 1) text.insertAdjacentHTML('beforeend', `<section class="part"><p class="count">Act ${number(act.number)}</p><h2>${curl(act.title)}</h2></section>`);
+    const title = s.title == s.title.toUpperCase() ? s.title.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()) : s.title;
+    text.insertAdjacentHTML('beforeend', `<section class="chapter"><figure class="plate"><img alt="" src="${pic('scene=' + pos.k)}" onerror="this.parentNode.remove()"></figure><p class="count">Chapter ${number(pos.k + 1)}</p><h2>${curl(title)}</h2>` +
+      (s.heading ? `<p class="where">${curl(s.heading)}</p>` : '') + '</section>');
+    chapter = text.lastElementChild;
+  }
+  const it = s.items[pos.i++];
+  chapter.insertAdjacentHTML('beforeend', render(it, quiet));
+  if (!quiet) { localStorage.setItem('at:' + D.run, JSON.stringify(pos)); chapter.lastElementChild.scrollIntoView({block: 'center', behavior: 'smooth'}); cards(); }
+  return it;
+}
+
+const words = it => (it.text || it.parts.map(p => p[1]).join(' ')).split(/\s+/).length;
+function tick() {
+  timer = null;
+  if (!playing || !D) return;
+  const it = show(false);
+  if (!it) { waiting(); return; }
+  timer = setTimeout(tick, Math.min(9000, Math.max(900, words(it) * 300)) / +$('pace').value);
+}
+function waiting() {
+  document.querySelectorAll('main .wait').forEach(w => w.remove());
+  if (D.standing.written) { if (!ended) { ended = true; text.insertAdjacentHTML('beforeend', '<p class="wait">The end.</p>'); } playing = false; }
+  else text.insertAdjacentHTML('beforeend', `<p class="wait">${esc(D.standing.says)}</p>`);
+  buttons();
+}
+function buttons() {
+  const more = D && (D.scenes[pos.k] && pos.i < D.scenes[pos.k].items.length || D.scenes[pos.k + 1] || (pos.i == 0 && D.scenes[pos.k]));
+  $('play').disabled = !D; $('play').textContent = playing ? 'Pause' : 'Play'; $('play').classList.toggle('on', playing);
+  $('step').disabled = $('scene').disabled = !more;
+  const st = D ? D.standing : null;
+  $('writer').disabled = !st || st.written;
+  $('writer').textContent = !st || st.written ? 'Writer' : st.writing ? 'Stop the writer' : 'Take up the writing';
+  if (st) $('says').textContent = st.says + (st.dollars ? ` $${st.dollars.toFixed(2)} so far.` : '');
+  if (more) document.querySelectorAll('main .wait').forEach(w => w.remove());
+}
+
+// ---- the panels: each person at the scene being played, from the lines shown so far
+const now = () => D.scenes[Math.min(pos.k, D.scenes.length - 1)];
+const shown = (s, k) => k < pos.k ? s.items : k == pos.k ? s.items.slice(0, pos.i) : [];
+const linesOf = (name, s, k) => shown(s, k).filter(it => it.kind == 'speech' && it.who == name).map(it => it.parts.filter(p => p[0] == 'say').map(p => p[1]).join(' '));
+const inScene = (name, s) => name in s.wants || s.items.some(it => it.kind == 'speech' && it.who == name);
+const label = s => `Act ${D.acts[s.act].number}, scene ${s.number}`;
+const face = name => nopic[name] ? '' : `<img alt="" src="${pic('person=' + encodeURIComponent(name))}" onerror="nopic['${name.replace(/[^\w ]/g, '')}'] = 1; this.remove()">`;
+function cards() {
+  const s = D && now();
+  if (!s) { cast.innerHTML = ''; return; }
+  const k = D.scenes.indexOf(s);
+  cast.innerHTML = `<h3>${label(s)}: ${esc(s.title)}</h3><p class="now">${esc([s.place, s.time].filter(Boolean).join(' · '))}</p>` +
+    D.people.map(p => {
+      const lines = linesOf(p.name, s, k);
+      if (!inScene(p.name, s)) {
+        let b = null; for (let i = k - 1; i >= 0 && !b; i--) if (inScene(p.name, D.scenes[i])) b = D.scenes[i];
+        return `<div class="card off" data-name="${esc(p.name)}">${face(p.name)}<span class="state">not in this scene</span><div class="name">${esc(p.name)}</div><p>${b ? 'Last seen in ' + label(b).toLowerCase() + '.' : 'Not yet seen.'}</p></div>`;
+      }
+      return `<div class="card" data-name="${esc(p.name)}">${face(p.name)}<span class="state">${lines.length} line${lines.length == 1 ? '' : 's'}</span><div class="name">${esc(p.name)}</div>` +
+        (s.wants[p.name] ? `<p><span class="tag">plan</span>${esc(s.wants[p.name])}</p>` : '') +
+        (lines.length ? `<p class="last"><span class="tag">page</span>Last says: “${esc(lines[lines.length - 1])}”</p>` : '') + '</div>';
+    }).join('');
+  if (box.open) person();
+}
+function person() {
+  const p = D.people.find(p => p.name == open), s = now(), k = D.scenes.indexOf(s), act = D.acts[s.act];
+  const tabs = [['who', 'Who'], ['wants', 'Wants'], ['knows', 'Knows'], ['lines', 'Lines']];
+  let body = '';
+  if (tab == 'who') body = `<h4>From the play file</h4><p>${esc(p.says) || 'The play file says nothing of this person.'}</p>`;
+  if (tab == 'wants') body = '<p class="note">From each act\'s plan: what the writer gave this person to want in the scene. Up to the scene being played.</p>' +
+    (D.scenes.slice(0, k + 1).filter(x => x.wants[p.name]).map(x => `<div class="${x == s ? 'here' : ''}"><h4>${label(x)}: ${esc(x.title)}</h4><p>${esc(x.wants[p.name])}</p></div>`).join('') || '<p>No scene so far gives this person a want.</p>');
+  if (tab == 'knows') {
+    const mine = act.knows[p.name] || [];
+    body = `<p class="note">From the plan of act ${act.number}: what is known as the act opens. It is the writer's table, set once an act, so within the act the play may have gone past it.</p>` +
+      mine.map(x => `<h4>${esc(x.of)}</h4><p>${esc(x.how)}</p>`).join('') +
+      (act.knows_whole.length ? '<p class="note">This act\'s plan does not say it person by person. The whole table:</p>' + act.knows_whole.map(x => `<h4>${esc(x.of)}</h4><p>${esc(x.text)}</p>`).join('') : '') +
+      (!mine.length && !act.knows_whole.length ? '<p>The plan lists nothing as known to this person.</p>' : '');
+  }
+  if (tab == 'lines') body = `<h4>${label(s)}: ${esc(s.title)}</h4>` + (linesOf(p.name, s, k).map(l => `<p>“${esc(l)}”</p>`).join('') || '<p>No lines yet in this scene.</p>');
+  box.innerHTML = `<header><h2>${esc(p.name)}</h2><span>${label(s)}</span><button data-close>Close</button></header>` +
+    `<nav>${tabs.map(([t, name]) => `<button data-tab="${t}" class="${t == tab ? 'on' : ''}">${name}</button>`).join('')}</nav><div class="body">${body}</div>`;
+}
+cast.addEventListener('click', e => { const c = e.target.closest('.card'); if (c) { open = c.dataset.name; person(); box.showModal(); } });
+box.addEventListener('click', e => {
+  if (e.target.dataset.tab) { tab = e.target.dataset.tab; person(); }
+  else if ('close' in e.target.dataset || e.target == box) box.close();
+});
+
+// ---- the bar
+$('write').onclick = async () => {
+  const play = $('plays').value;
+  if (!confirm(`Have "${play}" written now? This calls the model: about 22 calls, some dollars.`)) return;
+  const r = await post('/run', {play});
+  if (r.error) { $('says').textContent = r.error; return; }
+  await lists(); $('runs').value = r.run; begin(r.run);
+};
+$('open').onclick = () => { if ($('runs').value) begin($('runs').value); };
+$('play').onclick = () => { playing = !playing; if (playing && !timer) tick(); else if (!playing) { clearTimeout(timer); timer = null; } buttons(); };
+$('step').onclick = () => { playing = false; clearTimeout(timer); timer = null; show(false); buttons(); };
+$('scene').onclick = () => { playing = false; clearTimeout(timer); timer = null; let it = show(false); while (it && D.scenes[pos.k] && pos.i < D.scenes[pos.k].items.length) it = show(true); localStorage.setItem('at:' + D.run, JSON.stringify(pos)); cards(); buttons(); };
+$('writer').onclick = async () => {
+  const st = D.standing;
+  if (st.writing) await post('/stop', {run: D.run});
+  else if (confirm('Take up the writing of this play where it stopped? This calls the model.')) { const r = await post('/run', {run: D.run}); if (r.error) $('says').textContent = r.error; }
+};
+lists().then(() => { const run = new URLSearchParams(location.search).get('run'); if (run) { $('runs').value = run; begin(run); } });
+</script></body></html>
