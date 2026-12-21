@@ -47,6 +47,24 @@ A new book was first in nine of ten readings. Two books a side is few: the gap b
 
 Not fixed by this: a book still invents a kept secret for a play that gives none (every book of alex, old and new, has one person secretly altering another's application); in most books the main matter could be out in act one and only a deadline holds it; threads are still left without a head.
 
+**On Opus 5.6 (21 December 2026).** The writer moved to Opus 5.6, whose books and act plans blind readers put above Opus 5.5's. Its books still loaded most of what was hidden on one person, so that the play threatened to be one confession after another. Two changes followed:
+
+1. **A book hides only what a matter turns on.** A fact may now be *known*, which presses on people all the same; no one person keeps most of what is hidden; and most of a lead's decisions are whether to do, give up or refuse something, not whether to tell.
+2. **By the end of act one the audience can tell what the play turns on.** The planner of each act writes down what the audience will have seen that someone in the story has not.
+
+Tested blind on four plays, each change apart, two readers a play (marks are means, old then new):
+
+| Play | Book, mark | Decisions that are deeds | Act one plan, mark |
+|---|---|---|---|
+| lost | 3.5, 3.75 | 55%, 76% | 3.5, 4 |
+| ABetterLife | 3.75, 4.1 | 60%, 94% | 3.75, 4.25 |
+| alex | 3.4, 3.6 | 34%, 68% | 3.25, 4 |
+| laTerreButeau | 3.75, 3.9 | 69%, 88% | 3.5, 4 |
+
+All eight readers of the plans preferred the new one. The gain in the books' marks is smaller than the gap between two draws of one method; the gain in deeds is the firmer one. Two books and one plan a side is few.
+
+Read joined, each side planning act one from its own book, the new method did not clear the bar set for it: readers put it first on ABetterLife and alex, the old method first on lost, and split on laTerreButeau. No reader marked a new book below the old, but on three of the four plays the scenes of the new act one followed less from one another. The act planner is now also told that each scene starts from something an earlier one changed: two plans a side on the same four plays, scenes that followed from the one before rose from 40% to 58% and the mean mark from 3.4 to 3.6, the second less than the gap between two draws. No whole play has yet been written with both changes.
+
 ### How it is built
 
 Everything asked of the model is in one file, [`src/writer/method.md`](src/writer/method.md). The program, [`src/writer/write_play.py`](src/writer/write_play.py), holds only the order of the steps.
@@ -54,9 +72,9 @@ Everything asked of the model is in one file, [`src/writer/method.md`](src/write
 | Step | What it makes |
 |---|---|
 | The play file | The author's people, their histories and wants, the places, and a sentence on what kind of story it is. Read as text. |
-| The play book, drawn twice | The question; what is hidden, whether it is kept or unknown to all, who knows it, why they keep it, and how it could come out by someone's choice; the decision put to each lead; the oppositions; the threads and when each opens, returns and comes to a head. One call a book, by the book method in `src/writer/method.md`. |
+| The play book, drawn twice | The question; the facts, whether each is kept, unknown to all or known, who knows it, why a keeper keeps it, and how what is hidden could come out by someone's choice; the decisions put to each lead; the oppositions; the threads and when each opens, returns and comes to a head. One call a book, by the book method in `src/writer/method.md`. |
 | Readers choose | Three readers mark the books blind, and one is written. |
-| The plan of an act | Written just before the act, from the book and from what has been written: who knows what, what is open, and two to five scenes, each with where it is set and what it is to bring to a head and never which way. |
+| The plan of an act | Written just before the act, from the book and from what has been written: who knows what, what is open, what the audience will have seen that someone in the story has not, and two to five scenes, each with where it is set and what it is to bring to a head and never which way. |
 | The scenes | One call a scene. The writer has the play file, the book, the act's plan and every scene before it, as written. Nothing is summarised. |
 
 There is no simulated world in this version: no map, clock, record of what is so, or character objects. Consistency is carried by the text itself and by each act's note of who knows what.
@@ -69,7 +87,7 @@ There is no simulated world in this version: no map, clock, record of what is so
 
 **Reading one.** [`src/writer/play_page.py`](src/writer/play_page.py) sets a written play as one HTML page and a PDF, with no model call: an act is a part, a scene is a chapter, and the text is as written. If the performance made pictures, the book has a page of the people and a picture at the head of each scene; it makes none itself. Beside the text a panel for each person follows the scene being read. It shows two things and labels them apart: from the page, the person's lines in the scene; from the act's plan, what the writer gave them to want there and what the plan says they know as the act opens. The plan is the writer's intent and not a record of the person's mind.
 
-**Each person's own account.** [`src/writer/accounts.py`](src/writer/accounts.py) asks each person, at the end of every scene they were in, how things stand with them: what is on their mind, what they want, how they stand with each of the others, what they keep back and what they are not sure of. The person is given only what they could know: what the play file says of them, the hidden facts the play book lists them as knowing, what the plans gave them to want, and the text of the scenes they were in. The page shows the accounts in a tab of their own. They are for the reader and are never given to the writer. Tried on nine cases from one play with three blind readers, no account used a hidden fact its person had not been given; the faults were small slips about who said or did what. The accounts program has been checked without calling the model and has not yet run on the API.
+**Each person's own account.** [`src/writer/accounts.py`](src/writer/accounts.py) asks each person, at the end of every scene they were in, how things stand with them: what is on their mind, what they want, how they stand with each of the others, what they keep back and what they are not sure of. The person is given only what they could know: what the play file says of them, the facts the play book lists them as knowing, what the plans gave them to want, and the text of the scenes they were in. The page shows the accounts in a tab of their own. They are for the reader and are never given to the writer. Tried on nine cases from one play with three blind readers, no account used a hidden fact its person had not been given; the faults were small slips about who said or did what. The accounts program has been checked without calling the model and has not yet run on the API.
 
 ### Running it
 

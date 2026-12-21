@@ -33,7 +33,7 @@ def materials(play, name, k, i, asked, so_far):
     text = '\n\n'.join(f"--- ACT {a['number']}, SCENE {s['number']} ---\n" + page_text(s, i if n == k else None) for n, a, s in mine)
     said = '\n\n'.join(f"The one outside: {t['asked']}\nYou: {t['answered']}" for t in so_far)
     return [('WHO YOU ARE', says, False),
-            ('WHAT YOU KNOW THAT IS KEPT FROM OTHERS', '\n'.join(facts) or 'Nothing.', False),
+            ('WHAT ELSE YOU KNEW AS THE PLAY BEGAN', '\n'.join(facts) or 'Nothing.', False),
             ('WHAT YOU WANTED, SCENE BY SCENE', '\n'.join(wants) or 'Nothing yet.', False),
             ('THE PLAY SO FAR AS YOU WERE IN IT', text or 'You have not yet come into the play.', False),
             ('THE TALK SO FAR', said or 'Nothing yet.', False),

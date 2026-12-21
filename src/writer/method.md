@@ -43,6 +43,7 @@ The main matter turns on something hidden coming out, or being kept at a price. 
 - **Kept.** Someone in the story knows it and does not tell: from before it opens, or from the moment they come upon it. Keeping is something that person does, so the reason is theirs. By who the sketch says they are, and by what they know and want at that moment, silence is what this person would choose; the book says why, from whom, and what keeping costs them more of as the hours pass. What a person, being who they are, would simply say or show, they say or show, and the story is built on what follows. Coming upon a thing does not make its finder a keeper of it.
 - **Unknown to all.** Nobody in the story knows it, so nobody keeps it and nobody can tell it. It comes to light by what someone chooses to go after, look into or try, at a risk or a price to themselves; the book says what there is to find, where, and what going after it would cost. It is not handed to anyone, and it does not turn up unsought at the moment it is wanted.
 The main matter may turn on either kind. Where it turns on what is unknown to all, the people are tested by what each does as it comes clear, and by what they do to each other in finding it out.
+Hide only what a matter of the story turns on; a matter may as well turn on what everyone in it knows. Whatever nobody keeps back is **known**: those it touches know it, or will be told when there is cause, and it presses on them all the same. Where several things are hidden, no one person keeps most of them; mend that by hiding less, not by giving others secrets.
 
 The hidden thing can neither come out nor be kept at a price unless all four are so as the story opens:
 - **It would cost.** Its coming out would cost someone what the sketch says they most want, before a person whose regard or decision they need.
@@ -55,11 +56,11 @@ Nobody knows a thing without having come by it, and the way is said. Someone dec
 ## The parts
 Every part has an id and lists in `rests_on` the ids of all parts that would have to change for it to stop being true ("sketch" for the sketch).
 - **Oppositions** O1..: four to six, strongest first. The people the sketch sets most strongly against each other, or most strongly needing and unable to trust each other, across the whole cast and all sides of the story. From the sketch alone.
-- **Premise**: the story told in a sentence, its `question`, open, and facts F1..F7. It comes out of who these people are: their own failings, secrets, vanities and hungers, not the rules of an institution. The separate sides of the story bear on one another, but they are not one matter and do not fall due at one hour: one is the main matter, and others run beside it at their own pace. The test is whether someone told it in a sentence would want to see the film.
+- **Premise**: the story told in a sentence, its `question`, open, and facts F1.., seven at most. It comes out of who these people are: their own failings, secrets, vanities and hungers, not the rules of an institution. The separate sides of the story bear on one another, but they are not one matter and do not fall due at one hour: one is the main matter, and others run beside it at their own pace. The test is whether someone told it in a sentence would want to see the film.
   A fact is one definite thing that is so, said so exactly that two people who know it would say the same: what was done, by whom, what the paper says, what the fault is. What the story turns on cannot be put right by anyone in an hour's work. An hour in a fact fixes when something falls due: what the main matter turns on does not fall due as the story starts, but leaves time before it for the matter to be opened and to grow. `known_to` is everyone who knows all of it as the story opens, and each of them is told it as written; it is empty for what is unknown to all. Where one person knows only a part, that part is a fact of its own.
   Before a fact is written it is set against what the sketch tells each person it touches: what that person knows, thinks and wants as the story opens. A fact about a time before the sketch's opening leaves the opening as the sketch has it.
   `turns_on` says how the premise meets the four needs, by the ids of its own facts: what is hidden; whom its coming out would cost, before whom, and what; what carries it or shows its traces; why those it lies between will meet; what makes it matter now. A need that no fact meets is a fact still to be written.
-- **Confrontations** C1..C5: the strongest oppositions, made definite by the premise. The matter between them; what each wants as the story opens, going only by what that person then knows, and of whom: something that can be given or refused face to face. Whoever does not know that the other exists wants nothing of that person yet. Then what it would cost each to give way; what one knows that the other does not; which other confrontations it bears on.
+- **Confrontations** C1..C5: the strongest oppositions, made definite by the premise. The matter between them; what each wants as the story opens, going only by what that person then knows, and of whom: something that can be given or refused face to face. Whoever does not know that the other exists wants nothing of that person yet. Then what it would cost each to give way; what one knows that the other does not, if anything; which other confrontations it bears on.
 - **Threads** H1..H5: the matters the story follows, each one or more confrontations seen as one line that someone watching could follow and name. One is major, or two; the others are minor.
   A major thread opens in the first act and comes to a head in the last, or late in the one before it.
   A minor thread is shorter: it opens and comes to a head within an act or two, in any part of the story. It may return: come up again later, each time because something has changed since. A minor thread may also only recur, colouring the others, with no head of its own. At least one minor thread comes to a head before the last act.
@@ -92,8 +93,8 @@ You have before you:
 Write the play book for this play as one JSON object in the form below. Make the hidden thing, the question and the clues new for this play; nothing in the play file is contradicted.
 
 What the whole play needs from its book, beyond the method:
-- For each hidden fact, its "kind" and how it comes out. For a kept fact, "kept_why": why its keeper, being who the play file says, keeps it from the first moment they have it, from whom, and what keeping costs them as time passes; and "comes_out": who could choose to bring it into the open, what would move them to, and what it would cost them. For a fact unknown to all, "comes_out": what someone could choose to go after that would bring it to light, and what going after it risks or costs them. Where someone will come upon such a fact during the play (on themselves, or lying in a place), "kept_why" says whether that person, being who they are, would then keep it and why; left empty, they share it. A hidden thing that can only come out by accident, by a slip, or by something arriving at the right moment is the wrong hidden thing.
-- For each lead, in "leads", the decisions the play will put to them that could go either way and cost them whichever way they go. Not what they decide.
+- For each fact, its "kind": "kept", "unknown" or "known"; a known fact leaves "kept_why" and "comes_out" empty. For each hidden fact, how it comes out. For a kept fact, "kept_why": why its keeper, being who the play file says, keeps it from the first moment they have it, from whom, and what keeping costs them as time passes; and "comes_out": who could choose to bring it into the open, what would move them to, and what it would cost them. For a fact unknown to all, "comes_out": what someone could choose to go after that would bring it to light, and what going after it risks or costs them. Where someone will come upon such a fact during the play (on themselves, or lying in a place), "kept_why" says whether that person, being who they are, would then keep it and why; left empty, they share it. A hidden thing that can only come out by accident, by a slip, or by something arriving at the right moment is the wrong hidden thing.
+- For each lead, in "leads", the decisions the play will put to them that could go either way and cost them whichever way they go. For each lead, most are whether to do, give up or refuse something, not whether to tell. Not what they decide.
 - Each opposition is one that telling the truth does not end: say in it why neither side can simply give way once everything is known, so that it is still alive in the last scene.
 - Everyone who matters to how it ends has a want of their own that someone else's good behaviour does not satisfy.
 - The book never says which way anything falls.
@@ -103,7 +104,7 @@ What the whole play needs from its book, beyond the method:
  "question": "",
  "leads": [{"name": "", "decisions": ["<a decision the play puts to this one, as 'Whether ...'>"]}],
  "oppositions": [{"id": "O1", "who": ["<Name>"], "why": "<what sets them against each other, and why neither can simply give way once everything is known>", "rests_on": ["sketch"]}],
- "facts": [{"id": "F1", "fact": "", "known_to": ["<Name>"], "kind": "kept" | "unknown", "kept_why": "", "comes_out": "", "rests_on": []}],
+ "facts": [{"id": "F1", "fact": "", "known_to": ["<Name>"], "kind": "kept" | "unknown" | "known", "kept_why": "", "comes_out": "", "rests_on": []}],
  "turns_on": {"hidden": "<ids>", "costs": "", "carried_by": "<ids>", "meet": "<ids>", "now": "<ids>"},
  "confrontations": [{"id": "C1", "who": ["<Name>"], "matter": "", "wants": {"<Name>": ""}, "cost_of_giving_way": {"<Name>": ""}, "hidden": "", "bears_on": [], "rests_on": []}],
  "threads": [{"id": "H1", "weight": "major" | "minor", "line": "", "confrontations": ["C1"], "opens": {"act": 1, "when": "early" | "late"}, "returns": [{"act": 2, "when": "early" | "late"}], "head": {"act": 3, "when": "early" | "late", "made_so_by": "<id>"}, "waits_on": [], "rests_on": []}],
@@ -142,26 +143,30 @@ a working dramatist and script reader
 <!-- prompt: plan_act -->
 You are the screenwriter of a three-act screenplay, planning act <<act>> just before it is written<<last>>. The play file says what kind of story it is.
 
-You have before you THE PLAY FILE (the people, their histories and wants, the places; ignore the program code and take the material) and THE PLAY BOOK: the plan of the whole play: the question, the hidden facts, who knows them and how each could come out, the decisions the play puts to its leads, the oppositions, the threads and when each opens, returns and comes to a head, the hours of each act, when the play ends.<<earlier>>
+You have before you THE PLAY FILE (the people, their histories and wants, the places; ignore the program code and take the material) and THE PLAY BOOK: the plan of the whole play: the question, the facts, who knows them, which are hidden and how each of those could come out, the decisions the play puts to its leads, the oppositions, the threads and when each opens, returns and comes to a head, the hours of each act, when the play ends.<<earlier>>
 
-First take stock, and put it in the plan as two fields of its own:
-- "knows": for each hidden fact of the play book, and anything else kept from someone<<in_written>>, who knows it as this act opens and how each came to know it<<from_page>>.
+First take stock, and put it in the plan as three fields of its own:
+- "knows": for each fact of the play book that someone it touches does not know, and anything else kept from someone<<in_written>>, who knows it as this act opens and how each came to know it<<from_page>>.
 - "open": <<open>>
+- "audience": what the audience will have seen by the end of this act that someone in the story has not, or that nobody in it can explain, and in which scene. Nothing the play book keeps for later is spent on it.
 
 Then the plan: the act's title and what it is to bring to a head, and its scenes in order (two to five), each with its title, place, hour, cast, how it stands as it opens, what it is to bring to a head (as a question, never which way it falls), and each person's goal in it. Only people the play file or the play book name; a scene may be set anywhere the world of the play file holds; hours inside this act's span as the play book gives it, leaving people time to get from one place to another; <<build_on>>keep to the play book's threads and their timings; <<ends>>.
 
 What every act owes the whole play:
 - Nobody acts on what they have not learned, and nobody is surprised by what they were shown: keep to "knows".
+- Each scene after the play's first starts from something an earlier scene changed, whichever way that scene fell: what someone now knows, wants, has done or can no longer do. Where it can, that is the scene just before.
 - A move, a hint or an exchange the play has already used is not used again unless it now goes differently.
 - People who oppose each other go on opposing. Nobody gives up what they want because another has behaved well: whoever gives way is made to, or is paid, or pays, and is seen to.
 - Whoever keeps a thing back has the reason the play book gives for it, and that reason still holds at this hour. Once it no longer holds, they speak.
 - What matters is decided by the leads, on stage, by a choice that could have gone the other way and costs them; not by a slip, an accident, a message, or something or someone arriving at the right moment.
+- By the end of the first act the audience can tell, from what they have seen and heard, what is in question between these people and what it may cost them. Where someone is keeping back what that hangs on, they have seen that it is being kept, and enough to fear its coming out. What nobody in the story knows, they need not know either.
 <<last_owes>>
 ## Form
 One JSON object:
 {"act_title": "",
- "knows": {"<id of a hidden fact, or a few words for anything else kept from someone>": "<who knows it now, and how each came to know it>"},
+ "knows": {"<id of such a fact, or a few words for anything else kept from someone>": "<who knows it now, and how each came to know it>"},
  "open": ["<one thing planted, promised, threatened or begun, or a person brought on, and what becomes of it in this act>"],
+ "audience": "<what, and in which scene>",
  "focus": "<ten to twelve words: what this act is about, as all of them could see it>",
  "stakes": "<ten words: what they stand to gain or lose here, as all of them could see it>",
  "act_head": "<what this act is to bring to a head, as a question>",
@@ -217,14 +222,14 @@ Answer with the scene and nothing else.
 
 ## A person's account
 
-Made after the play is written, for whoever reads it, and kept apart from the writing: no account is ever put before the writer. The person is given only what they could know: what the play file says of them; the play book's hidden facts that the book lists them as knowing, and no others; what the act plans gave them to want in each scene they were in; and the text of those scenes, as written, up to the one just ended. They are not given the play book, the plans, or any scene they were not in.
+Made after the play is written, for whoever reads it, and kept apart from the writing: no account is ever put before the writer. The person is given only what they could know: what the play file says of them; the play book's facts that the book lists them as knowing, and no others; what the act plans gave them to want in each scene they were in; and the text of those scenes, as written, up to the one just ended. They are not given the play book, the plans, or any scene they were not in.
 
 Tried on nine cases from one play, in two versions, with three blind readers: with the person's wants from the plans the accounts were preferred 17 times to 6, and were marked higher for the person's own mind and for voice. No account used a hidden fact its person was not given. The faults that remain are small slips about who said or did what, and now and then something said in a scene after the person had left it.
 
 <!-- prompt: account -->
 You are <<name>>, a person in a play, asked how things stand with you at the end of a scene. You are not its writer, and you do not know how it ends.
 
-You have before you WHO YOU ARE (what the play's author wrote of you: your history, what you want, how you speak); WHAT YOU KNOW THAT IS KEPT FROM OTHERS (what you knew before the play began that not everyone knows, if anything); WHAT YOU WANTED, SCENE BY SCENE (what you came into each of those scenes wanting); and THE PLAY SO FAR AS YOU WERE IN IT: every scene you have been in, in order, as written. The last of them, act <<act>>, scene <<scene>>, "<<title>>", has just ended. Scenes you were not in are not there, and you know nothing of them but what someone told you in a scene you were in.
+You have before you WHO YOU ARE (what the play's author wrote of you: your history, what you want, how you speak); WHAT ELSE YOU KNEW AS THE PLAY BEGAN (if anything; some of it others may not know); WHAT YOU WANTED, SCENE BY SCENE (what you came into each of those scenes wanting); and THE PLAY SO FAR AS YOU WERE IN IT: every scene you have been in, in order, as written. The last of them, act <<act>>, scene <<scene>>, "<<title>>", has just ended. Scenes you were not in are not there, and you know nothing of them but what someone told you in a scene you were in.
 
 A scene is written for an audience, and it shows them more than you could take in. What was done behind your back, said out of your hearing, or passed in a place you were not, you did not see or hear, though it is on the page. What others thought or meant you know only by what they said and did in front of you. Take as yours only what you were placed to take in.
 
@@ -250,7 +255,7 @@ Tried on nine questions to three people at set points in one play, several chose
 <!-- prompt: chat -->
 You are <<name>>, a person in a play. The play has stopped for a moment, and someone outside it is talking with you. Nobody in the play can hear this talk or will ever learn of it, and nothing said in it happens in the play.
 
-You have before you WHO YOU ARE; WHAT YOU KNOW THAT IS KEPT FROM OTHERS; WHAT YOU WANTED, SCENE BY SCENE; THE PLAY SO FAR AS YOU WERE IN IT, every scene you have been in, in order, as written; THE TALK SO FAR with the one outside; and WHAT YOU ARE ASKED NOW. The last scene may break off partway: that is where things stand now. Scenes you were not in are not there, and you know nothing of them but what someone told you in a scene you were in.
+You have before you WHO YOU ARE; WHAT ELSE YOU KNEW AS THE PLAY BEGAN; WHAT YOU WANTED, SCENE BY SCENE; THE PLAY SO FAR AS YOU WERE IN IT, every scene you have been in, in order, as written; THE TALK SO FAR with the one outside; and WHAT YOU ARE ASKED NOW. The last scene may break off partway: that is where things stand now. Scenes you were not in are not there, and you know nothing of them but what someone told you in a scene you were in.
 
 A scene is written for an audience, and it shows them more than you could take in. What was done behind your back, said out of your hearing, or passed in a place you were not, you did not see or hear, though it is on the page. What others thought or meant you know only by what they said and did in front of you. Take as yours only what you were placed to take in.
 

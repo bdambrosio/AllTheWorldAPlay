@@ -6,7 +6,7 @@ end of every scene they were in.
 One call for each person at the end of each scene they were in, kept in RUN/accounts/ as
 <Name>_a<act>s<scene>.json; a call already kept is not made again. What is asked is the `account`
 prompt in method.md. What the person is given is only what they could know: what the play file says
-of them, the play book's hidden facts the book lists them as knowing, what the plans gave them to
+of them, the play book's facts the book lists them as knowing, what the plans gave them to
 want in the scenes they were in, and the text of those scenes. The page (play_page.py) shows the
 accounts beside the play. They are never given to the writer.
 
@@ -39,7 +39,7 @@ def materials(play, name, upto):
     text = '\n\n'.join(f"--- ACT {a['number']}, SCENE {s['number']} ---\n" + (run / f"act{a['number']}" / f"scene_{s['number']}.txt").read_text().strip()
                        for a, s in mine)
     return [('WHO YOU ARE', says, False),
-            ('WHAT YOU KNOW THAT IS KEPT FROM OTHERS', '\n'.join(facts) or 'Nothing.', False),
+            ('WHAT ELSE YOU KNEW AS THE PLAY BEGAN', '\n'.join(facts) or 'Nothing.', False),
             ('WHAT YOU WANTED, SCENE BY SCENE', '\n'.join(wants) or 'The plan gave you nothing to want in these scenes.', False),
             ('THE PLAY SO FAR AS YOU WERE IN IT', text, False)]
 
