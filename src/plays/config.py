@@ -32,10 +32,10 @@ if os.environ.get('ATWAP_LLM'):
 # set-up) is written by this server whatever plays the parts: a small local model, given the
 # same characters and drives, planned berries, boar, wolf and left out the play's mystery.
 # The calls are named in utils/llm_api.py PLAN_TAGS. None, or ATWAP_PLAN_LLM=same: no planner.
-# Claude Sonnet 5.5 plans, rules on set-ups, deeds and lines, and decides what each character does in a talk (the
+# Claude Sonnet 5.6 plans, rules on set-ups, deeds and lines, and decides what each character does in a talk (the
 # 'haiku' server is the Anthropic path; needs CLAUDE_API_KEY or ANTHROPIC_API_KEY).
 plan_server_name = 'haiku'
-plan_model_name = 'claude-sonnet-5-5'
+plan_model_name = 'claude-sonnet-5-6'
 if os.environ.get('ATWAP_PLAN_LLM'):
     plan_server_name = os.environ['ATWAP_PLAN_LLM']
     plan_model_name = os.environ.get('ATWAP_PLAN_MODEL') or None

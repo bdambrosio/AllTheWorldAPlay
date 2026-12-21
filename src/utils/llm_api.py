@@ -568,10 +568,14 @@ class LLM():
         stops = [s for s in (options.stops or []) if s and s.strip()]
         if stops:
             request['stop_sequences'] = stops
-        if effort == 'off':
+        if effort == 'off' and 'haiku' in self.model:
+            request['thinking'] = {'type': 'disabled'}
+        elif effort == 'off' and 'sonnet-5-5' in self.model:
             # Sonnet 5.5 refuses 'disabled'; its way of not thinking is 'between_tools'
-            request['thinking'] = {'type': 'between_tools' if 'sonnet' in self.model else 'disabled'}
+            request['thinking'] = {'type': 'between_tools'}
         else:   # the thinking is spent from the same budget as the answer
+            # Sonnet 5.6 and Opus cannot be kept from thinking: 'off' there is the least they think, 'low'
+            effort = 'low' if effort == 'off' else effort
             request.update(thinking={'type': 'adaptive'}, output_config={'effort': effort},
                            max_tokens=budget + REASONING_TOKENS)
         reply = self.anthropic_client.messages.create(**request)

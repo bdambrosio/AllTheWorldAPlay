@@ -78,7 +78,7 @@ pip install -r src/requirements.txt
 python src/writer/write_play.py src/plays/ABetterLife.py
 ```
 
-It calls Claude Opus 5.5 on the Anthropic API and needs `ANTHROPIC_API_KEY` (or `CLAUDE_API_KEY`) in the environment or in `~/.config/secrets.env`. A play is 16 to 19 calls; the two written so far cost $3.77 and $2.59. The run's folder, under `~/.local/share/alltheworldaplay/written/`, holds a copy of the play file, the books, the readers' choice, each act's plan, each scene, `play.txt` and `usage.json` with the cost. A run that stopped is taken up with `--resume <folder>`; `--dry-run` makes no call and writes what the next step would send.
+It calls Claude Opus 5.6 on the Anthropic API and needs `ANTHROPIC_API_KEY` (or `CLAUDE_API_KEY`) in the environment or in `~/.config/secrets.env`. A play is 16 to 19 calls; the two written so far cost $3.77 and $2.59. The run's folder, under `~/.local/share/alltheworldaplay/written/`, holds a copy of the play file, the books, the readers' choice, each act's plan, each scene, `play.txt` and `usage.json` with the cost. A run that stopped is taken up with `--resume <folder>`; `--dry-run` makes no call and writes what the next step would send.
 
 To watch a play as it is written, with pictures, voice and talk, start the server and open the page it names:
 
@@ -287,7 +287,7 @@ The current setup is a local image server, the Python backend and the React UI, 
 
 Three models share a play, set in `src/plays/config.py`:
 
-- Claude Sonnet 5.5 (`CLAUDE_API_KEY` or `ANTHROPIC_API_KEY`) plans the play, rules on its set-ups, deeds and lines, and decides what each character does with its turn in a conversation;
+- Claude Sonnet 5.6 (`CLAUDE_API_KEY` or `ANTHROPIC_API_KEY`) plans the play, rules on its set-ups, deeds and lines, and decides what each character does with its turn in a conversation;
 - GLM-5.3 on Fireworks (`FIREWORKS_PROJECT_KEY`) says most of the lines, knowing only what the turn is to do, the character's voice and the talk so far;
 - GLM-5.3-Flash, also on Fireworks, does the rest of each part.
 

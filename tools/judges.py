@@ -6,7 +6,7 @@
 
 Judges (--judge takes a comma list; 'both' = local,fireworks):
   local      the actors' own vLLM model: free, for quick loops; judges its own family's writing
-  claude     Claude Sonnet 5.5 (Anthropic API): the judge for headline numbers
+  claude     Claude Sonnet 5.6 (Anthropic API): the judge for headline numbers
   fireworks  GLM-5.3-Flash on Fireworks (utils/llm_api.py route 'fireworks')
 
   tier 4, per scene (improv craft): yes_and, tension, discovery, pacing, purpose, engagement
@@ -56,7 +56,7 @@ CHARACTER_DIMS = {'goal_directedness': 'goal_directedness', 'social_awareness': 
 PLAY_RUBRIC_DIMS = list(CHARACTER_DIMS)
 PLAY_FIELDS = ['arc', 'causality', 'subtext', 'overall']
 MAX_SCRIPT_CHARS = 120_000
-CLAUDE_MODEL = 'claude-sonnet-5-5'
+CLAUDE_MODEL = 'claude-sonnet-5-6'
 CLAUDE_PRICE = {'input': 2.0, 'cache_write': 2.5, 'cache_read': 0.10, 'output': 10.0}   # $ per million tokens
 # Text before this marker is the same across the calls about one scene (or one pair of scenes):
 # the Claude judge caches it; other judges just drop the marker.

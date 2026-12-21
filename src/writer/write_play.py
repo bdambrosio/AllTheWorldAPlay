@@ -29,8 +29,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 RUNS = Path.home() / '.local/share/alltheworldaplay/written'
-MODEL = 'claude-opus-5-5'
-PRICE = {'in': 4.00, 'out': 20.00, 'cache_write': 5.00, 'cache_read': 0.20}   # dollars a million tokens, Opus 5.5
+MODEL = 'claude-opus-5-6'
+PRICE = {'in': 4.00, 'out': 20.00, 'cache_write': 5.00, 'cache_read': 0.20}   # dollars a million tokens, Opus 5.6 (the same as 5.5)
 ACTS = 3
 
 
