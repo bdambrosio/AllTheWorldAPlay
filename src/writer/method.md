@@ -217,6 +217,8 @@ You have before you THE PLAY FILE (ignore the program code; take the material), 
 
 Write scene <<scene>> of this act, "<<title>>", as screenplay pages (scene heading, sparse action lines, dialogue). It is as long as what it is to bring to a head needs, from under a page to three: when that has turned, the scene ends. Keep to its place, hour and cast as the plan gives them, and to what the plan says each person knows. It follows from what was actually said and done in everything written before it. A gesture, a phrase, a move or an exchange already used in what is written is not used again unless it now goes differently or means something new. <<ends>>
 
+Write each line from inside the person who speaks it: what they want, what they have just noticed, and what they do not see about themselves. Each speaks in their own way, as the play file gives it. Few people are witty; some run on, miss the point or say it plainly. A line that would suit another person as well is not yet theirs.
+
 Answer with the scene and nothing else.
 <!-- end -->
 
